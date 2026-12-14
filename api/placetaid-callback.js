@@ -1,18 +1,8 @@
 import crypto from 'node:crypto';
 import { cookie, serverSupabase } from './_supabase.js';
 import { PRIVACY_VERSION, TERMS_VERSION } from './_legal.js';
-
-const redirectUri = () => process.env.PLACETAID_REDIRECT_URI || 'https://nexe-web-plan2027.vercel.app/auth/callback';
-
-function placetaidOrigin() {
-  const configured = String(process.env.PLACETAID_URL || '').trim();
-  if (!configured) throw new Error('PLACETAID_URL_NOT_CONFIGURED');
-  const url = new URL(configured.includes('://') ? configured : `https://${configured}`);
-  if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
-    throw new Error('PLACETAID_URL_INVALID');
-  }
-  return url.origin;
-}
+import { escapeHtml, placetaidOrigin, redirectUri, sendCallbackMessage } from './_placetaid.js';
+import { isDip, normalizeDip, sessionCookie } from './_security.js';
 
 function safeEqual(left, right) {
   const leftBuffer = Buffer.from(left);
@@ -22,41 +12,6 @@ function safeEqual(left, right) {
 
 function clearStateCookie(res) {
   res.setHeader('Set-Cookie', 'nexe_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
-}
-
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, character => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[character]);
-}
-
-function sendCallbackMessage(res, status, title, message, retry = true) {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  return res.status(status).send(`<!doctype html>
-<html lang="es">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#14312D">
-    <link rel="icon" type="image/png" href="/nexe-favi.png">
-    <title>${title} · Nexe</title>
-    <style>
-      *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#f5f3f8;color:#24212b;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-      main{width:min(100%,460px);padding:32px;border:1px solid #e8e3ed;border-radius:20px;background:#fff;box-shadow:0 18px 50px #27143b12}
-      .mark{display:grid;place-items:center;width:46px;height:46px;margin-bottom:22px;border-radius:14px;background:#f0eafb;color:#6639a4;font-size:23px}
-      h1{margin:0 0 12px;font-size:24px;line-height:1.2;letter-spacing:-.4px}p{margin:0;color:#5f5967}
-      .action{display:inline-flex;justify-content:center;margin-top:24px;padding:12px 18px;border-radius:10px;background:#6338a0;color:#fff;font-weight:650;text-decoration:none}
-      @media(max-width:480px){main{padding:24px;border-radius:16px}h1{font-size:21px}}
-    </style>
-  </head>
-  <body><main><img class="mark" src="/nexe-favi.png" alt="" width="46" height="46"><h1>${title}</h1><p>${message}</p>${retry ? '<a class="action" href="/api/placetaid-login">Volver a intentarlo</a>' : ''}</main></body>
-</html>`);
 }
 
 function sendRegistrationPage(res, suggestedName) {
@@ -199,8 +154,8 @@ export default async function handler(req, res) {
   }
 
   const claims = exchange?.claims;
-  const dip = String(claims?.dip || '').toUpperCase().replace(/[ -]/g, '');
-  if (exchange?.login_correct !== true || !/^\d{8}[A-Z]$/.test(dip)) {
+  const dip = normalizeDip(claims?.dip);
+  if (exchange?.login_correct !== true || !isDip(dip)) {
     clearStateCookie(res);
     return sendCallbackMessage(
       res,
@@ -294,11 +249,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const payload = Buffer.from(JSON.stringify({ dip, iat: Date.now() })).toString('base64url');
-    const signature = crypto.createHmac('sha256', sessionSecret).update(payload).digest('base64url');
     res.setHeader('Set-Cookie', [
       'nexe_oauth_state=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0',
-      `nexe_session=${payload}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800`,
+      sessionCookie(dip, sessionSecret),
     ]);
     return res.redirect(profileSyncWarning ? '/?placetaid_sync=warning' : '/');
   } catch (error) {

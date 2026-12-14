@@ -99,6 +99,12 @@ export function writePlan({ path, id, method, user, body, current, assignedProje
   if (root === 'convocatorias' && body.rolConcedido !== undefined
       && !ROLES_CONCEDIBLES.includes(body.rolConcedido)) return deny;
 
+  // Administración da control total de la aplicación: solo presidencia puede
+  // crear o cambiar convocatorias que la conceden.
+  if (root === 'convocatorias' && seg.length === 1
+      && (body.rolConcedido === 'administracion' || current?.rolConcedido === 'administracion')
+      && !isPresidentRole(rolesOf(user))) return deny;
+
   if (isAdminRole(rolesOf(user))) return { allow: true };
 
   if (ADMIN_ONLY.has(root)) return deny;

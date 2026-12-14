@@ -2,7 +2,7 @@
 // - Lectura: filtrada por persona según api/_permissions.js.
 // - Escritura: validada, con comprobación de origen y auditoría atómica
 //   (la función SQL escribe el dato y su entrada de auditoría en una transacción).
-import { requireUser, requireSameOrigin, sendAuthError, serverSupabase } from './_supabase.js';
+import { requireUser, requireSameOrigin, sendAuthError, isSchemaMissing } from './_supabase.js';
 import { readPlan, writePlan, visibleRow, splitPath } from './_permissions.js';
 import { isAdminRole, rolesOf } from './_roles.js';
 import { MAX_JSON_BYTES, isPlainObject, jsonSize, verifyReceipt } from './_security.js';
@@ -180,6 +180,10 @@ export default async function handler(req, res) {
   } catch (error) {
     if (error?.status === 403) return fail(res, 403, 'forbidden_origin');
     if (sendAuthError(res, error)) return;
+    if (isSchemaMissing(error)) {
+      console.error('[Nexe records] DOCUMENT_SCHEMA_MISSING', error.code);
+      return fail(res, 503, 'database_schema_missing');
+    }
     console.error('[Nexe records] REQUEST_FAILED', error?.code || 'SESSION_UNAVAILABLE');
     return fail(res, 503, 'records_unavailable');
   }
@@ -191,7 +195,7 @@ export default async function handler(req, res) {
     return await handleTable(req, res, sb, user, ip);
   } catch (error) {
     const code = String(error?.code || '');
-    if (['42P01', 'PGRST205', '42883'].includes(code)) {
+    if (isSchemaMissing(error)) {
       console.error('[Nexe records] DOCUMENT_SCHEMA_MISSING', code);
       return fail(res, 503, 'database_schema_missing');
     }

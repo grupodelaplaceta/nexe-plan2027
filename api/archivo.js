@@ -12,14 +12,34 @@ async function rows(sb, query) {
   return data || [];
 }
 
+// Deja constancia de cada consulta al archivo. Si la migración 20261214 aún no
+// se ha ejecutado, la consulta sigue disponible y el fallo queda en los logs.
+async function logRead(sb, user, ip, dip) {
+  try {
+    const { error } = await sb.rpc('nexe_log_event', {
+      p_actor: user.id,
+      p_action: 'read',
+      p_collection: 'archivo',
+      p_document_id: dip || 'lista',
+      p_after: null,
+      p_ip: ip,
+    });
+    if (error) throw error;
+  } catch (error) {
+    console.error('[Nexe archivo] READ_AUDIT_FAILED', error?.code || 'AUDIT_UNAVAILABLE');
+  }
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') return res.status(405).json({ error: 'method_not_allowed' });
   try {
-    const { sb, user } = await requireUser(req);
+    const { sb, user, ip } = await requireUser(req);
     if (!isPresidentRole(rolesOf(user))) return res.status(403).json({ error: 'forbidden' });
 
     const dip = req.query.dip ? String(req.query.dip).toUpperCase() : null;
+    if (dip && !isDip(dip)) return res.status(400).json({ error: 'invalid_dip' });
+    await logRead(sb, user, ip, dip);
     const convDocs = await rows(sb, sb.from('nexe_documents').select('document_id,payload').eq('collection_path', 'convocatorias'));
 
     if (!dip) {
@@ -29,7 +49,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ data: listaArchivo({ profiles, resDocs, convDocs, firmas }) });
     }
 
-    if (!isDip(dip)) return res.status(400).json({ error: 'invalid_dip' });
     const profile = (await rows(sb, sb.from('nexe_profiles').select('id,dip,nombre').eq('dip', dip)))[0];
     const plazas = await rows(sb, sb.from('nexe_documents').select('document_id,payload').eq('collection_path', `notas/${dip}/res`));
     const firmas = await rows(sb, sb.from('nexe_documents').select('payload').like('collection_path', 'convenios/%/firmas').eq('document_id', dip));

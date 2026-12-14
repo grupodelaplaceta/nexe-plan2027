@@ -80,3 +80,8 @@ test('una convocatoria no puede conceder presidencia ni roles inventados', () =>
   assert.equal(writePlan({ ...base, body: { titulo: 'x', rolConcedido: 'superadmin' }, path: 'convocatorias' }).allow, false);
   assert.equal(writePlan({ ...base, body: { titulo: 'x', rolConcedido: 'secretaria' }, path: 'convocatorias' }).allow, true);
 });
+
+test('un rol «presidencia» guardado en el perfil no basta: hace falta el DIP reservado', () => {
+  assert.deepEqual(effectiveRoles({ profileRol: 'presidencia', isPresident: false }), ['aspirante']);
+  assert.deepEqual(effectiveRoles({ profileRol: 'presidencia', isPresident: true }), ['presidencia', 'aspirante']);
+});

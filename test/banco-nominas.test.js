@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
+import { PRIVACY_VERSION, TERMS_VERSION } from '../api/_legal.js';
+import { PRESIDENTE_DIP } from '../api/_roles.js';
 import handler from '../api/banco-nominas.js';
 
 const sessionSecret = 'test-session-secret-that-is-long-enough';
@@ -25,13 +27,21 @@ function signedCookie(dip) {
 function supabaseProfile(role, dip = '12345678Z') {
   return async (input) => {
     const url = new URL(typeof input === 'string' ? input : input.href || input.url);
+    // La sesión busca las plazas de la persona para calcular sus roles.
+    if (url.pathname === '/rest/v1/nexe_documents') {
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     if (url.pathname !== '/rest/v1/nexe_profiles') throw new Error(`Unexpected request ${url.href}`);
+    // Presidencia solo existe para el DIP reservado con los textos legales vigentes.
+    const president = role === 'presidencia';
     return new Response(JSON.stringify([{
       id: 'profile-uuid',
-      dip,
+      dip: president ? PRESIDENTE_DIP : dip,
       nombre: 'Test User',
       rol: role,
       activo: true,
+      terminos_version: TERMS_VERSION,
+      privacidad_version: PRIVACY_VERSION,
     }]), { status: 200, headers: { 'content-type': 'application/json' } });
   };
 }
@@ -250,7 +260,7 @@ test('only presidency can close a period and request immediate payment', async (
     const res = responseMock();
     await handler({
       method: 'POST',
-      headers: { cookie: signedCookie('12345678Z'), host: 'nexe.example', origin: 'https://nexe.example' },
+      headers: { cookie: signedCookie(PRESIDENTE_DIP), host: 'nexe.example', origin: 'https://nexe.example' },
       body: { action: 'cerrar', periodo: '2026-10', pagar: true, autor: 'forged' },
       query: {},
     }, res);
@@ -259,7 +269,7 @@ test('only presidency can close a period and request immediate payment', async (
       action: 'cerrar',
       periodo: '2026-10',
       pagar: true,
-      autor: '12345678Z',
+      autor: PRESIDENTE_DIP,
     });
   });
 });

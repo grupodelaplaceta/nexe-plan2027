@@ -73,7 +73,10 @@ export function primaryRole(roles) {
 //   isPresident: si es el DIP reservado de presidencia.
 export function effectiveRoles({ profileRol, plazaRoles = [], isPresident = false }) {
   const set = new Set(['aspirante']);
-  if (profileRol && profileRol !== 'aspirante' && ROLES.includes(profileRol)) set.add(profileRol);
+  // Presidencia nunca sale del perfil guardado: solo del DIP reservado con los
+  // textos legales vigentes. Así un perfil antiguo o un cambio de
+  // NEXE_PRESIDENT_DIP no deja una presidencia «huérfana».
+  if (profileRol && !['aspirante', 'presidencia'].includes(profileRol) && ROLES.includes(profileRol)) set.add(profileRol);
   for (const r of plazaRoles) if (ROLES_CONCEDIBLES.includes(r)) set.add(r);
   if (isPresident) set.add('presidencia');
   // Se devuelven ordenados por jerarquía para que el primero sea el principal.

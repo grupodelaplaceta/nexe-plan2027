@@ -1741,7 +1741,7 @@ function rGest(){
     <input type="text" id="g-t" placeholder="Título (p. ej. Administrativo/a 2027)" value="${esc(e?.titulo)}">
     <div class="g2"><input type="text" id="g-ar" placeholder="Área" value="${esc(e?.area)}" style="margin-bottom:8px"><input type="text" id="g-p" placeholder="Proyecto" value="${esc(e?.proyecto)}"><input type="number" id="g-n" min="1" placeholder="Nº de plazas" value="${e?.plazas||''}"></div>
     <div><label for="g-c">Fecha de cierre</label><input type="date" id="g-c" value="${esc(e?.cierre)}"></div>
-    <div><label for="g-rol">Rol que concede la plaza</label><select id="g-rol">${[['colaborador','Colaborador/a'],['direccion','Dirección de departamento'],['secretaria','Secretaría'],['vicepresidencia','Vicepresidencia'],['administracion','Administración']].map(([v,l])=>`<option value="${v}"${(e?.rolConcedido||'colaborador')===v?' selected':''}>${l}</option>`).join('')}</select><p class="meta" style="margin:4px 0 0">Quien obtenga plaza recibe este rol además del de aspirante. Puede tener varios a la vez.</p></div>
+    <div><label for="g-rol">Rol que concede la plaza</label><select id="g-rol">${[['colaborador','Colaborador/a'],['direccion','Dirección de departamento'],['secretaria','Secretaría'],['vicepresidencia','Vicepresidencia'],['administracion','Administración']].filter(([v])=>v!=='administracion'||isPres||e?.rolConcedido==='administracion').map(([v,l])=>`<option value="${v}"${(e?.rolConcedido||'colaborador')===v?' selected':''}>${l}</option>`).join('')}</select><p class="meta" style="margin:4px 0 0">Quien obtenga plaza recibe este rol además del de aspirante. Puede tener varios a la vez.${isPres?'':' Solo presidencia puede crear convocatorias que concedan Administración.'}</p></div>
     <div><label for="g-pen">Penalización por invalidación (puntos que resta en la selección)</label><input type="number" id="g-pen" min="0" step="0.5" value="${e?.penaliza??1}"></div>
     <div><label for="g-r">Requisitos (uno por línea)</label><textarea id="g-r" rows="3">${esc((e?.requisitos||[]).join('\n'))}</textarea></div>
     <div><label for="g-a">Ámbitos de las pruebas (uno por línea)</label><textarea id="g-a" rows="3">${esc((e?.ambitos||[]).map(a=>a.nombre).join('\n'))}</textarea></div>
@@ -1936,7 +1936,7 @@ function createApiAdapter(profile){
               clearInterval(timer);
               if(!databaseSchemaWarningShown){
                 databaseSchemaWarningShown=true;
-                toast('Falta instalar la base de datos de Nexe. Pide a Administración ejecutar supabase/migrations/20261005_placetaid_sessions.sql.');
+                toast('Falta instalar la base de datos de Nexe. Pide a Administración ejecutar supabase/schema.sql y las migraciones de supabase/migrations.');
               }
             }else if(onError)onError(error);
             else console.error('Nexe collection subscription failed:',error);
@@ -2001,6 +2001,16 @@ async function logoutPlacetaid(){
             CAPS=session.user.capacidades||{};
           }
         }else if(response.status!==401){
+          const failure=await response.json().catch(()=>({}));
+          const setup={
+            supabase_not_configured:'Falta configurar Supabase en el servidor de Nexe.',
+            database_schema_missing:'Falta instalar la base de datos de Nexe.'
+          }[failure.error];
+          if(setup){
+            const boot=$('#boot');
+            if(boot)boot.innerHTML='<b>'+setup+'</b><br>Pide a Administración que revise la instalación. El estado de cada servicio está en <a href="/api/estado">/api/estado</a>.';
+            return;
+          }
           throw new Error('No se pudo comprobar tu sesión de Nexe');
         }
       }catch(error){

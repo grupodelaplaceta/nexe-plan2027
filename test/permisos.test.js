@@ -93,3 +93,17 @@ test('capacidades por rol: lo que se muestra en la interfaz', async () => {
   assert.equal(persona.calendario.solicitarDescanso, true);
   assert.equal(persona.calendario.revisarDescansos, false);
 });
+
+test('solo presidencia crea o cambia convocatorias que conceden administración', () => {
+  const PRES = { id: 'u-pres', dip: '23749931M', roles: ['presidencia', 'aspirante'] };
+  const body = { titulo: 'Equipo técnico', rolConcedido: 'administracion' };
+  assert.equal(writePlan({ path: 'convocatorias', id: 'c1', method: 'PUT', user: ADMIN, body }).allow, false);
+  assert.equal(writePlan({ path: 'convocatorias', id: 'c1', method: 'PUT', user: PRES, body }).allow, true);
+  // Administración no puede rebajar ni editar una convocatoria que ya concede administración.
+  assert.equal(writePlan({
+    path: 'convocatorias', id: 'c1', method: 'PATCH', user: ADMIN,
+    body: { estado: 'cerrada' }, current: { rolConcedido: 'administracion' },
+  }).allow, false);
+  // El resto de convocatorias siguen siendo de administración.
+  assert.equal(writePlan({ path: 'convocatorias', id: 'c2', method: 'PUT', user: ADMIN, body: { rolConcedido: 'colaborador' } }).allow, true);
+});

@@ -4,12 +4,18 @@
 // GET /api/verificar?csv=NXE-XXXX-XXXX-XXXX
 import { serverSupabase } from './_supabase.js';
 import { normalizeCsv } from './_convenio.js';
-import { usableSecret } from './_security.js';
+import { clientIp, rateLimit, usableSecret } from './_security.js';
 import { resultadoFirma, resultadoConvenio, RESULTADO_NO_ENCONTRADO } from './_verificacion.js';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') return res.status(405).json({ valido: false, mensaje: 'Método no permitido.' });
+
+  const limit = rateLimit(`verificar:${clientIp(req)}`, { limit: 30, windowMs: 60_000 });
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfter));
+    return res.status(429).json({ valido: false, mensaje: 'Demasiadas consultas. Espera un minuto e inténtalo de nuevo.' });
+  }
 
   const code = normalizeCsv(req.query.csv);
   if (!code) return res.status(400).json({ valido: false, mensaje: 'El código no tiene el formato NXE-XXXX-XXXX-XXXX.' });

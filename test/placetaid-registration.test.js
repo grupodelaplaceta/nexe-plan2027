@@ -174,6 +174,9 @@ test('Nexe restores PlacetaID session and serves user-scoped collections', async
         activo: true,
       }]), { status: 200, headers: { 'content-type': 'application/json' } });
     }
+    if (url.pathname === '/rest/v1/nexe_documents' && url.searchParams.get('collection_path') === 'eq.notas/12345678Z/res') {
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     if (url.pathname === '/rest/v1/nexe_documents') {
       assert.equal(init.method || 'GET', 'GET');
       assert.equal(url.searchParams.get('collection_path'), 'eq.convocatorias');
@@ -191,10 +194,13 @@ test('Nexe restores PlacetaID session and serves user-scoped collections', async
     const sessionResponse = responseMock();
     await sessionHandler({ method: 'GET', headers: { cookie } }, sessionResponse);
     assert.equal(sessionResponse.statusCode, 200);
-    assert.deepEqual(sessionResponse.body, {
-      authenticated: true,
-      user: { id: '12345678Z', dip: '12345678Z', name: 'Ana Pérez', role: 'aspirante' },
+    assert.equal(sessionResponse.body.authenticated, true);
+    const { capacidades, ...sessionUser } = sessionResponse.body.user;
+    assert.deepEqual(sessionUser, {
+      id: '12345678Z', dip: '12345678Z', name: 'Ana Pérez', role: 'aspirante', roles: ['aspirante'],
     });
+    assert.equal(capacidades.convocatorias.gestionar, false);
+    assert.equal(capacidades.presidencia.archivo, false);
 
     const recordsResponse = responseMock();
     await records({
@@ -247,16 +253,22 @@ test('an aspirant can write only their own profile document', async () => {
         activo: true,
       }]), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    if (url.pathname === '/rest/v1/nexe_documents' && init.method === 'POST') {
+    if (url.pathname === '/rest/v1/nexe_documents' && (init.method || 'GET') === 'GET') {
+      // Búsqueda de plazas (sin plazas) y del documento actual (no existe).
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (url.pathname === '/rest/v1/rpc/nexe_save_document' && init.method === 'POST') {
       documentInsertCount += 1;
-      const row = JSON.parse(init.body);
-      assert.equal(row.collection_path, 'aspirantes');
-      assert.equal(row.document_id, '12345678Z');
-      assert.equal(row.owner_id, 'profile-uuid');
+      const args = JSON.parse(init.body);
+      assert.equal(args.p_collection, 'aspirantes');
+      assert.equal(args.p_document_id, '12345678Z');
+      assert.equal(args.p_owner, 'profile-uuid');
+      assert.equal(args.p_actor, 'profile-uuid');
+      assert.equal(args.p_merge, false);
       return new Response(JSON.stringify({
-        document_id: row.document_id,
-        payload: row.payload,
-      }), { status: 201, headers: { 'content-type': 'application/json' } });
+        document_id: args.p_document_id,
+        payload: args.p_payload,
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     throw new Error(`Unexpected ${init.method || 'GET'} request ${url.href}`);
   };
@@ -267,7 +279,7 @@ test('an aspirant can write only their own profile document', async () => {
     await records({
       method: 'PUT',
       query: { path: 'aspirantes', id: '12345678Z' },
-      headers: { cookie },
+      headers: { cookie, host: 'nexe.example', origin: 'https://nexe.example' },
       body: { data: { nombre: 'Ana Pérez' } },
     }, allowed);
     assert.equal(allowed.statusCode, 200);
@@ -277,7 +289,7 @@ test('an aspirant can write only their own profile document', async () => {
     await records({
       method: 'PUT',
       query: { path: 'aspirantes', id: '87654321X' },
-      headers: { cookie },
+      headers: { cookie, host: 'nexe.example', origin: 'https://nexe.example' },
       body: { data: { nombre: 'No autorizado' } },
     }, forbidden);
     assert.equal(forbidden.statusCode, 403);
@@ -339,7 +351,7 @@ test('missing Nexe documents table returns actionable setup error', async () => 
   }
 });
 
-test('only the reserved PlacetaID identity with current legal acceptance is promoted', async () => {
+test('only the reserved PlacetaID identity with current legal acceptance is president', async () => {
   const originalFetch = globalThis.fetch;
   const oldEnvironment = {
     NEXE_SESSION_SECRET: process.env.NEXE_SESSION_SECRET,
@@ -349,42 +361,44 @@ test('only the reserved PlacetaID identity with current legal acceptance is prom
   process.env.NEXE_SESSION_SECRET = sessionSecret;
   process.env.SUPABASE_URL = 'https://supabase.example';
   process.env.SUPABASE_SECRET_KEY = 'server-secret-test';
-  let promotionCount = 0;
+  let profile;
+  let writes = 0;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === 'string' ? input : input.href || input.url);
-    if (url.pathname === '/rest/v1/nexe_profiles' && (!init.method || init.method === 'GET')) {
-      return new Response(JSON.stringify([{
-        id: 'president-profile-uuid',
-        dip: PRESIDENTE_DIP,
-        nombre: 'Presidencia',
-        rol: 'aspirante',
-        activo: true,
-      }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    if ((init.method || 'GET') !== 'GET') writes += 1;
+    if (url.pathname === '/rest/v1/nexe_profiles') {
+      return new Response(JSON.stringify([profile]), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    if (url.pathname === '/rest/v1/nexe_profiles' && init.method === 'PATCH') {
-      promotionCount += 1;
-      assert.deepEqual(JSON.parse(init.body), { rol: 'presidencia' });
-      assert.equal(url.searchParams.get('dip'), `eq.${PRESIDENTE_DIP}`);
-      assert.equal(url.searchParams.get('activo'), 'eq.true');
-      assert.equal(url.searchParams.get('terminos_version'), `eq.${TERMS_VERSION}`);
-      assert.equal(url.searchParams.get('privacidad_version'), `eq.${PRIVACY_VERSION}`);
-      return new Response(JSON.stringify([{ rol: 'presidencia' }]), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+    if (url.pathname === '/rest/v1/nexe_documents') {
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
     }
     throw new Error(`Unexpected ${init.method || 'GET'} request ${url.href}`);
   };
 
-  try {
+  const sessionFor = async dip => {
     const result = responseMock();
-    await sessionHandler({
-      method: 'GET',
-      headers: { cookie: signedSessionCookie(PRESIDENTE_DIP) },
-    }, result);
+    await sessionHandler({ method: 'GET', headers: { cookie: signedSessionCookie(dip) } }, result);
     assert.equal(result.statusCode, 200);
-    assert.equal(result.body.user.role, 'presidencia');
-    assert.equal(promotionCount, 1);
+    return result.body.user;
+  };
+
+  try {
+    const base = { id: 'president-profile-uuid', dip: PRESIDENTE_DIP, nombre: 'Presidencia', rol: 'aspirante', activo: true };
+    profile = { ...base, terminos_version: TERMS_VERSION, privacidad_version: PRIVACY_VERSION };
+    let user = await sessionFor(PRESIDENTE_DIP);
+    assert.equal(user.role, 'presidencia');
+    assert.equal(user.capacidades.presidencia.archivo, true);
+
+    // Textos legales desactualizados: no hay presidencia hasta volver a aceptarlos.
+    profile = { ...base, terminos_version: '2020-01-01', privacidad_version: PRIVACY_VERSION };
+    user = await sessionFor(PRESIDENTE_DIP);
+    assert.equal(user.role, 'aspirante');
+
+    // Otro DIP con rol «presidencia» guardado en el perfil no es presidencia.
+    profile = { ...base, id: 'other', dip: '12345678Z', rol: 'presidencia', terminos_version: TERMS_VERSION, privacidad_version: PRIVACY_VERSION };
+    user = await sessionFor('12345678Z');
+    assert.equal(user.role, 'aspirante');
+    assert.equal(writes, 0, 'la sesión nunca escribe el rol en la base de datos');
   } finally {
     globalThis.fetch = originalFetch;
     for (const [name, value] of Object.entries(oldEnvironment)) {

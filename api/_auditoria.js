@@ -2,7 +2,7 @@
 import { isDip } from './_security.js';
 
 const ACCIONES = {
-  create: 'Alta', update: 'Modificación', delete: 'Baja', consent: 'Firma', login: 'Acceso', logout: 'Salida',
+  create: 'Alta', update: 'Modificación', delete: 'Baja', consent: 'Firma', login: 'Acceso', logout: 'Salida', read: 'Consulta',
 };
 
 export function maskValue(value) {

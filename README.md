@@ -86,11 +86,25 @@ los artículos sobre complementos en Pz y sobre la naturaleza de la colaboració
 **Migraciones.** No hay tablas nuevas para el convenio: usa `nexe_documents` y el
 registro de auditoría de la migración `20261116_seguridad_auditoria.sql`.
 
+## Estado de la instalación
+
+`GET /api/estado` dice si cada servicio está listo: PlacetaID, Supabase (incluidas las
+tablas), RSP, firma del convenio y Banco. Responde 200 si se puede entrar y 503 si no.
+La respuesta pública no nombra variables; con una sesión de administración o presidencia
+añade qué variables y tablas faltan. Nunca devuelve valores.
+
+Para que el acceso con PlacetaID funcione hacen falta `PLACETAID_URL` (HTTPS),
+`PLACETAID_CLIENT_ID`, `PLACETAID_CLIENT_SECRET`, `NEXE_SESSION_SECRET` (32 caracteres o
+más), `SUPABASE_URL` y `SUPABASE_SECRET_KEY`. Si falta alguna, `/api/placetaid-login`
+no redirige a PlacetaID: muestra un aviso en lugar de dejar que la vuelta falle.
+
 ## Pruebas
 
 ```
-npm run test:unit   # seguridad, firma y permisos (sin dependencias)
-npm run test:api    # endpoints del convenio con base de datos simulada
+npm run check       # sintaxis de todas las rutas API
+npm run test:unit   # seguridad, firma, permisos, roles, PlacetaID y estado (sin red)
+npm run test:api    # endpoints con base de datos simulada (convenio, calendario, PlacetaID, nóminas)
+npm test            # todo
 ```
 
 ## Navegación por roles y experiencia móvil
@@ -111,7 +125,15 @@ Administración publica actividades y revisa solicitudes; al aprobar, vuelve a c
 ## Auditoría
 
 `/api/auditoria` (solo presidencia) muestra las últimas operaciones con DIP enmascarados.
-Ningún rol puede modificar el registro.
+Ningún rol puede modificar el registro. Cada consulta al archivo de presidencia queda
+registrada como «Consulta» tras ejecutar
+[`supabase/migrations/20261214_auditoria_lecturas.sql`](supabase/migrations/20261214_auditoria_lecturas.sql).
+
+## Límites de peticiones
+
+`/api/verificar` admite 30 consultas por minuto e IP y `/api/estado`, 20. El contador vive
+en memoria de cada instancia de Vercel: frena ráfagas, pero para un límite global conviene
+añadir una regla en el firewall de Vercel.
 
 ## Cabeceras y CSP
 

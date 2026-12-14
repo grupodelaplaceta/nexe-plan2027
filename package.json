@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vercel dev",
-    "check": "node --check api/banco-nominas.js",
-    "test": "node --test",
+    "check": "for f in api/*.js; do node --check \"$f\" || exit 1; done",
+    "test": "npm run test:unit && npm run test:api",
     "build:agreement-pdf": "esbuild src/agreement-pdf.js --bundle --format=iife --minify --target=es2020 --outfile=agreement-pdf.js",
-    "test:unit": "node --test test/security.test.js test/convenio.test.js test/permisos.test.js test/calendario.test.js test/auditoria.test.js test/headers.test.js",
-    "test:api": "node --test --experimental-test-module-mocks test/convenio-api.test.js test/calendario-api.test.js",
+    "test:unit": "node --test test/security.test.js test/convenio.test.js test/permisos.test.js test/roles.test.js test/calendario.test.js test/auditoria.test.js test/headers.test.js test/verificacion.test.js test/placetaid.test.js test/estado.test.js",
+    "test:api": "node --test --experimental-test-module-mocks test/convenio-api.test.js test/calendario-api.test.js test/placetaid-registration.test.js test/banco-nominas.test.js",
     "csp": "node scripts/csp.mjs",
     "csp:check": "node scripts/csp.mjs --check"
   },

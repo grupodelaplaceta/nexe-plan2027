@@ -1,6 +1,6 @@
 # Nexe · Estado frente al documento de diseño y al convenio 2027
 
-Fecha de referencia: 16 de noviembre de 2026.
+Fecha de referencia: 14 de diciembre de 2026.
 
 ## Modelo de roles (confirmado)
 
@@ -22,16 +22,19 @@ Fecha de referencia: 16 de noviembre de 2026.
 | Auditoría | Registro de solo lectura (trigger), vista para presidencia | `test/auditoria.test.js`; migración **no** ejecutada |
 | Archivo de presidencia | Lista de todas las personas con roles, plazas y firmas; ficha por persona | `test/verificacion.test.js` (formato); captura en Chromium |
 | Seguridad web | CSP con huella del script, HSTS, X-Frame-Options, aislamiento de origen, API sin caché | `test/headers.test.js`; CSP ejecutada en Chromium |
+| PlacetaID | Login solo si la integración está completa, DNI y NIE, cookie de sesión común, registro con aceptación legal | `test/placetaid.test.js`, `test/placetaid-registration.test.js` |
+| Diagnóstico | `/api/estado`: servicios listos y, para administración, qué falta | `test/estado.test.js` |
+| Convocatorias de administración | Solo presidencia crea o cambia convocatorias que conceden administración | `test/permisos.test.js`; selector comprobado en Chromium |
 | Experiencia móvil | Barra inferior, barra de aplicación, hoja «Más» con roles y cuenta | Capturas a 390 px y 1280 px |
 
 ## Pendiente
 
 - **Ejecutar la migración** `20261116_seguridad_auditoria.sql` en Supabase de pruebas y comprobar el trigger de solo lectura y las funciones SQL. En este entorno no hay Postgres.
 - **Probar con base de datos real** el cálculo de roles (`plazaRolesOf`), el archivo y la verificación. Hoy solo están probadas las funciones puras y los endpoints con base simulada.
-- **Auditar las consultas del archivo.** Hoy leer el archivo no deja rastro en el registro, porque la restricción de acciones no incluye «lectura». Hace falta ampliar la migración.
-- **Limitar la verificación pública.** `/api/verificar` no tiene límite de peticiones. Con 60 bits de código no es viable adivinarlo, pero conviene limitar el tráfico en Vercel.
-- **Configurar** `RSP_VERIFY_URL`, `RSP_API_KEY` y `NEXE_SIGNING_SECRET` en Vercel. Sin RSP nadie puede firmar.
-- **Ejecutar las dos pruebas antiguas** (`placetaid-registration`, `banco-nominas`) con las dependencias instaladas.
+- **Ejecutar la migración** `20261214_auditoria_lecturas.sql` para que las consultas al archivo queden en el registro. Hasta entonces el archivo funciona y el fallo de auditoría solo aparece en los logs.
+- **Límite global en Vercel.** `/api/verificar` ya tiene un límite por instancia (30/min por IP); para un límite global hay que añadir una regla en el firewall de Vercel.
+- **Configurar** `PLACETAID_CLIENT_SECRET`, `RSP_VERIFY_URL`, `RSP_API_KEY` y `NEXE_SIGNING_SECRET` en Vercel y comprobarlo en `/api/estado`. Sin RSP nadie puede firmar.
+- **Probar el acceso real con PlacetaID** en el despliegue: aquí solo se ha probado con PlacetaID simulado.
 - **Juntas y mandatos** (dos años, renovaciones anuales, avisos). No construido.
 - **Departamentos y proyectos** con paneles propios y presupuestos. Solo tablas base.
 - **Reuniones, convocatorias y actas.** No construido. El rol de secretaría ya tiene capacidad reservada para redactar actas.
@@ -44,7 +47,7 @@ Fecha de referencia: 16 de noviembre de 2026.
 
 ## Decisiones que conviene revisar
 
-- **Administración concedida por plaza.** Una convocatoria puede conceder el rol de administración, que da control total de la aplicación. Conviene que solo presidencia pueda crear convocatorias con ese rol. Hoy lo puede hacer cualquier administración.
+- **Administración concedida por plaza.** Resuelto: solo presidencia puede crear o cambiar convocatorias que conceden administración.
 - **Administración lee todos los registros** a través de la API de documentos, igual que presidencia. El archivo de presidencia añade la vista ordenada por persona.
 - **La firma del convenio es una firma electrónica interna**, no cualificada eIDAS. El CSV permite verificar que un documento es auténtico, pero no equivale a la firma manuscrita en registros públicos.
 - **El CSV es público.** La verificación muestra nombre, cargo y fecha del firmante, nunca el DIP completo, la IP ni el navegador.

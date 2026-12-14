@@ -1,15 +1,28 @@
 import crypto from 'node:crypto';
-const redirect = () => process.env.PLACETAID_REDIRECT_URI || 'https://nexe-web-plan2027.vercel.app/auth/callback';
+import { placetaidMissing, placetaidOrigin, redirectUri, sendCallbackMessage } from './_placetaid.js';
+
+// Inicia el acceso con PlacetaID. Solo redirige si la integración está completa:
+// así no se envía a la persona a PlacetaID para que la vuelta falle después.
 export default function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') return res.status(405).json({ error: 'method_not_allowed' });
-  const base = process.env.PLACETAID_URL;
-  const clientId = process.env.PLACETAID_CLIENT_ID;
+  const missing = placetaidMissing();
+  if (missing.length) {
+    console.error('[Nexe PlacetaID login] NOT_CONFIGURED', missing.join(','));
+    if (String(req.headers?.accept || '').includes('text/html')) {
+      return sendCallbackMessage(res, 503, 'Acceso temporalmente no disponible', 'La integración de Nexe con PlacetaID no está completa. La administración debe revisar la configuración del servidor en /api/estado.', false);
+    }
+    return res.status(503).json({ error: 'placetaid_not_configured' });
+  }
   const secret = process.env.NEXE_SESSION_SECRET;
-  if (!base || !clientId || !secret) return res.status(503).json({ error: 'placetaid_not_configured' });
   const state = crypto.randomBytes(24).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(state).digest('base64url');
   res.setHeader('Set-Cookie', `nexe_oauth_state=${state}.${sig}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`);
-  const url = new URL('/', base);
-  url.searchParams.set('from', redirect()); url.searchParams.set('client_id', clientId); url.searchParams.set('state', state); url.searchParams.set('platform', 'web'); url.searchParams.set('service', 'Nexe');
-  res.redirect(url.toString());
+  const url = new URL('/', placetaidOrigin());
+  url.searchParams.set('from', redirectUri());
+  url.searchParams.set('client_id', String(process.env.PLACETAID_CLIENT_ID).trim());
+  url.searchParams.set('state', state);
+  url.searchParams.set('platform', 'web');
+  url.searchParams.set('service', 'Nexe');
+  return res.redirect(url.toString());
 }

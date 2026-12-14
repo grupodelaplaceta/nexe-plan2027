@@ -1,4 +1,4 @@
-import { requireUser, sendAuthError } from './_supabase.js';
+import { requireUser, sendAuthError, isSchemaMissing } from './_supabase.js';
 import { capacidadesFor } from './_permissions.js';
 import { primaryRole } from './_roles.js';
 
@@ -23,6 +23,8 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     if (sendAuthError(res, error)) return;
+    if (error?.message === 'supabase_not_configured') return res.status(503).json({ error: 'supabase_not_configured' });
+    if (isSchemaMissing(error)) return res.status(503).json({ error: 'database_schema_missing' });
     console.error('[Nexe session] SESSION_LOOKUP_FAILED', error?.code || 'SESSION_LOOKUP_FAILED');
     return res.status(503).json({ error: 'session_unavailable' });
   }

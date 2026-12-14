@@ -92,3 +92,8 @@ export function sendAuthError(res, error) {
   }
   return false;
 }
+
+// Códigos de PostgreSQL/PostgREST cuando falta una tabla o una función SQL.
+export function isSchemaMissing(error) {
+  return ['42P01', 'PGRST205', '42883', 'PGRST202'].includes(String(error?.code || ''));
+}

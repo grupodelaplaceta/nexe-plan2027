@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { cookie, serverSupabase } from './_supabase.js';
 import { PRIVACY_VERSION, TERMS_VERSION } from './_legal.js';
-import { PRESIDENTE_DIP } from './_roles.js';
+import { presidentDip } from './_roles.js';
+import { isDip, sessionCookie } from './_security.js';
 
 function safeEqual(left, right) {
   const leftBuffer = Buffer.from(left);
@@ -66,12 +67,12 @@ export default async function handler(req, res) {
   try {
     pending = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
   } catch {
-    res.setHeader('Set-Cookie', clearRegistrationCookie(res));
+    res.setHeader('Set-Cookie', clearRegistrationCookie());
     return sendError(res, 400, 'registration_expired');
   }
   const age = Date.now() - Number(pending.iat);
-  if (!/^\d{8}[A-Z]$/.test(String(pending.dip || '')) || age < 0 || age > 10 * 60 * 1000) {
-    res.setHeader('Set-Cookie', clearRegistrationCookie(res));
+  if (!isDip(String(pending.dip || '')) || age < 0 || age > 10 * 60 * 1000) {
+    res.setHeader('Set-Cookie', clearRegistrationCookie());
     return sendError(res, 400, 'registration_expired');
   }
 
@@ -86,6 +87,7 @@ export default async function handler(req, res) {
 
   try {
     const sb = serverSupabase();
+    const PRESIDENTE_DIP = presidentDip();
     const acceptedAt = new Date().toISOString();
     const registration = {
       dip: pending.dip,
@@ -133,12 +135,7 @@ export default async function handler(req, res) {
     }
 
     if (!profile?.activo) return sendError(res, 409, 'account_not_active');
-    const sessionPayload = Buffer.from(JSON.stringify({ dip: profile.dip, iat: Date.now() })).toString('base64url');
-    const sessionSignature = crypto.createHmac('sha256', secret).update(sessionPayload).digest('base64url');
-    res.setHeader('Set-Cookie', [
-      clearRegistrationCookie(),
-      `nexe_session=${sessionPayload}.${sessionSignature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800`,
-    ]);
+    res.setHeader('Set-Cookie', [clearRegistrationCookie(), sessionCookie(profile.dip, secret)]);
     res.setHeader('Cache-Control', 'no-store');
     if (String(req.headers.accept || '').includes('text/html')) return res.redirect(303, '/');
     return res.status(200).json({ ok: true });

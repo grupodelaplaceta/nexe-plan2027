@@ -51,6 +51,16 @@ export function signSession(dip, secret, now = Date.now()) {
   return `${payload}.${hmacBase64Url(secret, payload)}`;
 }
 
+// Cabecera Set-Cookie de la sesión de Nexe (8 horas, solo HTTPS, sin acceso desde JS).
+export function sessionCookie(dip, secret, now = Date.now()) {
+  return `nexe_session=${signSession(dip, secret, now)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_MAX_AGE_MS / 1000}`;
+}
+
+// Normaliza un DIP recibido de un proveedor externo (mayúsculas, sin espacios ni guiones).
+export function normalizeDip(value) {
+  return String(value ?? '').toUpperCase().replace(/[\s-]/g, '');
+}
+
 export function verifySession(raw, secret, now = Date.now()) {
   if (!usableSecret(secret) || typeof raw !== 'string' || !raw) return null;
   const parts = raw.split('.');
@@ -119,4 +129,22 @@ export function verifyReceipt(receipt, { dip, text }, secret, now = Date.now()) 
   if (!Number.isFinite(signedAt) || Math.abs(now - signedAt) > 24 * 60 * 60 * 1000) return false;
   const expected = hmacBase64Url(secret, receiptFields(receipt));
   return typeof receipt.signature === 'string' && safeEqual(receipt.signature, expected);
+}
+
+// Límite de peticiones en memoria (ventana fija). En Vercel cada instancia tiene
+// su propio contador, así que es una barrera de mejor esfuerzo frente a ráfagas;
+// para un límite global hace falta el firewall de Vercel o un almacén compartido.
+const buckets = new Map();
+export function rateLimit(key, { limit = 30, windowMs = 60_000, now = Date.now() } = {}) {
+  if (buckets.size > 5000) {
+    for (const [k, b] of buckets) if (now - b.start >= windowMs) buckets.delete(k);
+  }
+  let bucket = buckets.get(key);
+  if (!bucket || now - bucket.start >= windowMs) {
+    bucket = { start: now, count: 0 };
+    buckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  const allowed = bucket.count <= limit;
+  return { allowed, retryAfter: allowed ? 0 : Math.ceil((bucket.start + windowMs - now) / 1000) };
 }
