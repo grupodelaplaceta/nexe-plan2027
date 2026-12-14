@@ -1,7 +1,7 @@
 // Integración con PlacetaOne (API de backend /api/v1/bk). Sin dependencias: testeable sola.
 //   GET  /api/v1/bk/empresas/{id}/nomina/conceptos?periodo=AAAA-MM  (permiso nominas:read)
 //   POST /api/v1/bk/tareas                                          (permiso tareas:gestionar)
-import { isDip } from './_security.js';
+import { isDip, hmacBase64Url, safeEqual, usableSecret } from './_security.js';
 
 export const PERIODO = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,6 +23,8 @@ export function placetaoneConfig(env = process.env) {
     empresa: String(env.PLACETAONE_EMPRESA_ID || '').trim(),
     cip: String(env.PLACETAONE_CIP || '').trim().toUpperCase(),
     unidad: String(env.PLACETAONE_UNIDAD || '').trim(),
+    // DIP de la persona responsable jurídica: sin su visto bueno no se registran complementos.
+    juridicoDip: String(env.PLACETAONE_DIP || '').trim().toUpperCase(),
   };
 }
 
@@ -36,7 +38,11 @@ export function placetaoneMissing(env = process.env) {
     // El id de empresa de PlacetaOne es un UUID.
     conceptos: [...base, ...(UUID.test(c.empresa) ? [] : ['PLACETAONE_EMPRESA_ID'])],
     // CIP de la entidad, con el formato CIP-00000000.
-    tareas: [...base, ...(CIP.test(c.cip) ? [] : ['PLACETAONE_CIP'])],
+    tareas: [
+      ...base,
+      ...(CIP.test(c.cip) ? [] : ['PLACETAONE_CIP']),
+      ...(isDip(c.juridicoDip) ? [] : ['PLACETAONE_DIP']),
+    ],
   };
 }
 
@@ -106,4 +112,26 @@ export function tareaPeticion({ taskId, task, project, config }) {
       referencia_externa: referenciaTarea(taskId),
     },
   };
+}
+
+// Visto bueno jurídico (artículo 29 del convenio). Se guarda en placetaone/juridico,
+// firmado con el secreto del servidor. Solo vale si lo dio el DIP configurado hoy en
+// PLACETAONE_DIP y la firma coincide: un cambio de responsable o una edición directa
+// en la base de datos lo invalidan.
+export const JURIDICO_PATH = 'placetaone';
+export const JURIDICO_ID = 'juridico';
+
+const juridicoFields = ({ dip, aprobado, at }) => `placetaone-juridico|${dip}|${aprobado ? 1 : 0}|${at}`;
+
+export function firmarVistoBueno({ dip, aprobado, at }, secret) {
+  if (!usableSecret(secret)) throw new Error('signing_secret_invalid');
+  const record = { dip, aprobado: aprobado === true, at };
+  return { ...record, firma: hmacBase64Url(secret, juridicoFields(record)) };
+}
+
+export function vistoBuenoValido(record, { juridicoDip, secret }) {
+  if (!record || typeof record !== 'object' || record.aprobado !== true) return false;
+  if (!isDip(juridicoDip) || record.dip !== juridicoDip || !usableSecret(secret)) return false;
+  if (typeof record.at !== 'string' || !Number.isFinite(Date.parse(record.at))) return false;
+  return typeof record.firma === 'string' && safeEqual(record.firma, hmacBase64Url(secret, juridicoFields(record)));
 }

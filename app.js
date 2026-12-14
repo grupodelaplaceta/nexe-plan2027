@@ -302,6 +302,10 @@ const P1_ERR={
   task_without_assignee:'La tarea no tiene una persona asignada con DIP válido.',
   task_without_amount:'La tarea no tiene importe.',
   invalid_period:'El periodo no es válido.',
+  juridico_pendiente:'Falta el visto bueno jurídico (artículo 29): el complemento no se ha registrado en PlacetaOne.',
+  juridico_not_configured:'Falta configurar PLACETAONE_DIP, el DIP de la persona responsable jurídica.',
+  confirm_dip_mismatch:'El DIP escrito no coincide con el de tu sesión.',
+  signing_not_configured:'Falta configurar NEXE_SIGNING_SECRET para firmar el visto bueno.',
   forbidden:'No tienes permiso para esta operación.'
 };
 const p1Msg=b=>(P1_ERR[b?.error]||'No se pudo completar la operación con PlacetaOne.')+(b?.mensaje?`: ${b.mensaje}`:'.').replace(/\.\.$/,'.');
@@ -344,6 +348,42 @@ function renderConceptos(){
   el.innerHTML=head+body;
 }
 document.addEventListener('click',e=>{if(e.target.closest('[data-p1-load]')){const v=$('#p1-periodo')?.value;if(v)void loadConceptos(v)}});
+// Visto bueno jurídico de los complementos (artículo 29). Lo ven administración y la
+// persona responsable (PLACETAONE_DIP); solo esta puede darlo o retirarlo.
+async function loadJuridico(){
+  const box=document.getElementById('convenio-general');if(!box)return;
+  let slot=document.getElementById('p1-juridico');
+  if(!slot){slot=document.createElement('div');slot.id='p1-juridico';box.after(slot)}
+  try{
+    const r=await fetch('/api/placetaone?estado=juridico',{credentials:'same-origin',cache:'no-store'});
+    if(!r.ok){slot.innerHTML='';return}
+    renderJuridico(slot,await r.json());
+  }catch{slot.innerHTML=''}
+}
+function renderJuridico(slot,e){
+  const estado=e.aprobado?`<span class="chip c-ok">Visto bueno dado${e.at?' el '+esc(String(e.at).slice(0,10)):''}</span>`:'<span class="chip c-wait">Pendiente</span>';
+  const decidir=e.puedeDecidir?`<div class="f" style="margin-top:10px"><label for="p1-jur-dip">Escribe tu DIP para confirmar</label><input id="p1-jur-dip" autocomplete="off" maxlength="12" placeholder="12345678Z"></div>
+    ${e.aprobado?`<button class="btn bad" type="button" data-p1-jur="retirar">Retirar visto bueno</button>`:`<label class="check"><input type="checkbox" id="p1-jur-chk"> He revisado el artículo 29 del convenio y autorizo que Nexe registre en PlacetaOne los complementos de las tareas aprobadas.</label><button class="btn ok" type="button" data-p1-jur="aprobar">Dar visto bueno</button>`}`:'';
+  slot.innerHTML=`<article class="card"><h3>Visto bueno jurídico · complementos en PlacetaOne</h3>
+    <p class="meta">Mientras no haya visto bueno, aprobar una tarea no registra su complemento en PlacetaOne. ${e.configurado?`Responsable: ${esc(e.responsable)}.`:'Falta configurar PLACETAONE_DIP en el servidor.'}</p>
+    <p>${estado}</p>${decidir}</article>`;
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-p1-jur]');if(!b)return;
+  const aprobar=b.dataset.p1Jur==='aprobar';
+  if(aprobar&&!$('#p1-jur-chk')?.checked)return toast('Marca la casilla de revisión del artículo 29');
+  const confirmDip=($('#p1-jur-dip')?.value||'').trim();
+  if(!confirmDip)return toast('Escribe tu DIP para confirmar');
+  if(!aprobar&&!confirm('¿Retirar el visto bueno? Nexe dejará de registrar complementos en PlacetaOne.'))return;
+  b.disabled=true;
+  try{
+    const r=await fetch('/api/placetaone',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'visto-bueno',aprobar,confirmDip})});
+    const body=await r.json().catch(()=>({}));
+    if(!r.ok)return toast(p1Msg(body));
+    toast(aprobar?'Visto bueno jurídico registrado':'Visto bueno retirado');
+    await loadJuridico();
+  }finally{b.disabled=false}
+});
 const callbackParams=new URLSearchParams(location.search);
 if(callbackParams.get('placetaid_sync')==='warning'){
   callbackParams.delete('placetaid_sync');
@@ -750,6 +790,7 @@ async function loadConvenioGeneral(force=false){
   if(!box)return;
   if(!force&&Date.now()-convLoadedAt<60000&&convGen)return;
   convLoadedAt=Date.now();
+  void loadJuridico();
   try{
     const r=await fetch(`/api/convenio?ano=${CONV_ANO}`,{credentials:'same-origin',cache:'no-store'});
     if(r.status===404){box.innerHTML='<div class="card"><h2>Convenio general '+CONV_ANO+'</h2><p class="meta">Todavía no se ha publicado el texto para la firma.</p></div>';renderConvPublish(box,null);return}

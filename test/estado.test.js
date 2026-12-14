@@ -8,7 +8,7 @@ const COMPLETO = {
   NEXE_SESSION_SECRET: 'x'.repeat(32), NEXE_SIGNING_SECRET: 'y'.repeat(32),
   SUPABASE_URL: 'https://db.example', SUPABASE_SECRET_KEY: 'k',
   RSP_VERIFY_URL: 'https://rsp.example', RSP_API_KEY: 'r', BANCO_CRM_KEY: 'b',
-  PLACETAONE_URL: 'https://one.example', PLACETAONE_API_KEY: 'p', PLACETAONE_EMPRESA_ID: '9b2c1d3e-0001-4a6b-9e8c-000000000001', PLACETAONE_CIP: 'CIP-00000001',
+  PLACETAONE_URL: 'https://one.example', PLACETAONE_API_KEY: 'p', PLACETAONE_EMPRESA_ID: '9b2c1d3e-0001-4a6b-9e8c-000000000001', PLACETAONE_CIP: 'CIP-00000001', PLACETAONE_DIP: '11111111H',
 };
 
 test('instalación completa: todos los servicios listos', () => {

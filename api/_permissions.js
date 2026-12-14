@@ -7,7 +7,9 @@ import {
 } from './_roles.js';
 import { isPlainObject } from './_security.js';
 
-const SERVER_ONLY_ROOT = 'calendario';
+// Colecciones que solo se leen y escriben por su endpoint dedicado:
+// calendario (/api/calendario) y placetaone (visto bueno jurídico, /api/placetaone).
+const SERVER_ONLY_ROOTS = new Set(['calendario', 'placetaone']);
 
 // Qué puede hacer cada rol en la interfaz. El servidor lo calcula y lo envía en la sesión;
 // la interfaz solo muestra pestañas y botones según esta respuesta. La autorización real
@@ -51,7 +53,7 @@ export function readPlan(path, id, user) {
   const seg = splitPath(path);
   const root = seg[0];
   // Calendario y descansos: solo a través de /api/calendario (reglas y filtros allí).
-  if (root === SERVER_ONLY_ROOT) return { allow: false };
+  if (SERVER_ONLY_ROOTS.has(root)) return { allow: false };
   if (isAdminRole(rolesOf(user))) return { allow: true, filter: 'none' };
   if (!root || seg.length % 2 === 0) return { allow: false };
 
@@ -93,7 +95,7 @@ export function writePlan({ path, id, method, user, body, current, assignedProje
 
   // El convenio solo cambia por su endpoint dedicado (publicación y firmas
   // verificadas). Ni siquiera administración lo escribe por la API genérica.
-  if (root === 'convenios' || root === SERVER_ONLY_ROOT) return deny;
+  if (root === 'convenios' || SERVER_ONLY_ROOTS.has(root)) return deny;
 
   // Una convocatoria solo puede conceder roles concedibles: nunca presidencia.
   if (root === 'convocatorias' && body.rolConcedido !== undefined

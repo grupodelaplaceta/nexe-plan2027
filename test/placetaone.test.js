@@ -20,15 +20,15 @@ const RESPUESTA = {
 };
 
 test('configuración: HTTPS obligatorio y variables pendientes por función', () => {
-  assert.deepEqual(placetaoneMissing(ENV), { conceptos: [], tareas: [] });
+  assert.deepEqual(placetaoneMissing({ ...ENV, PLACETAONE_DIP: '11111111H' }), { conceptos: [], tareas: [] });
   assert.deepEqual(placetaoneMissing({}), {
     conceptos: ['PLACETAONE_API_KEY', 'PLACETAONE_EMPRESA_ID'],
-    tareas: ['PLACETAONE_API_KEY', 'PLACETAONE_CIP'],
+    tareas: ['PLACETAONE_API_KEY', 'PLACETAONE_CIP', 'PLACETAONE_DIP'],
   });
   assert.equal(placetaoneConfig({}).origin, 'https://one.laplaceta.org', 'por defecto, el servicio oficial');
   assert.equal(placetaoneConfig({ ...ENV, PLACETAONE_URL: 'http://one.example' }).origin, null);
   assert.deepEqual(placetaoneMissing({ ...ENV, PLACETAONE_EMPRESA_ID: 'x' }).conceptos, ['PLACETAONE_EMPRESA_ID'], 'la empresa es un UUID');
-  assert.deepEqual(placetaoneMissing({ ...ENV, PLACETAONE_CIP: '00000003' }).tareas, ['PLACETAONE_CIP'], 'el CIP lleva el prefijo CIP-');
+  assert.deepEqual(placetaoneMissing({ ...ENV, PLACETAONE_DIP: '11111111H', PLACETAONE_CIP: '00000003' }).tareas, ['PLACETAONE_CIP'], 'el CIP lleva el prefijo CIP-');
   assert.equal(placetaoneConfig({ ...ENV, PLACETAONE_CIP: ' cip-00000003 ' }).cip, 'CIP-00000003');
 });
 
@@ -64,4 +64,32 @@ test('una tarea sin aprobar, sin persona, sin importe o sin unidad no genera com
   assert.equal(tareaPeticion({ taskId: 'x', task: { ...base, assignee: null }, config }).error, 'task_without_assignee');
   assert.equal(tareaPeticion({ taskId: 'x', task: { ...base, reward: 0 }, config }).error, 'task_without_amount');
   assert.equal(tareaPeticion({ taskId: 'x', task: base, config: placetaoneConfig({ ...ENV, PLACETAONE_UNIDAD: '' }) }).error, 'unidad_not_configured');
+});
+
+import { firmarVistoBueno, vistoBuenoValido } from '../api/_placetaone.js';
+import { readPlan, writePlan } from '../api/_permissions.js';
+
+const SIGN = 's'.repeat(40);
+const JURIDICO = '11111111H';
+
+test('sin PLACETAONE_DIP no se pueden registrar complementos', () => {
+  assert.ok(placetaoneMissing({ ...ENV }).tareas.includes('PLACETAONE_DIP'));
+  assert.deepEqual(placetaoneMissing({ ...ENV, PLACETAONE_DIP: JURIDICO }).tareas, []);
+});
+
+test('el visto bueno firmado solo vale para el responsable actual y sin alteraciones', () => {
+  const ok = firmarVistoBueno({ dip: JURIDICO, aprobado: true, at: '2026-12-14T10:00:00.000Z' }, SIGN);
+  assert.equal(vistoBuenoValido(ok, { juridicoDip: JURIDICO, secret: SIGN }), true);
+  assert.equal(vistoBuenoValido(ok, { juridicoDip: '12345678Z', secret: SIGN }), false, 'cambió el responsable');
+  assert.equal(vistoBuenoValido({ ...ok, at: '2026-12-15T10:00:00.000Z' }, { juridicoDip: JURIDICO, secret: SIGN }), false, 'fecha alterada');
+  assert.equal(vistoBuenoValido(ok, { juridicoDip: JURIDICO, secret: 'o'.repeat(40) }), false, 'otro secreto');
+  const retirado = firmarVistoBueno({ dip: JURIDICO, aprobado: false, at: '2026-12-16T10:00:00.000Z' }, SIGN);
+  assert.equal(vistoBuenoValido(retirado, { juridicoDip: JURIDICO, secret: SIGN }), false);
+  assert.equal(vistoBuenoValido({ ...retirado, aprobado: true }, { juridicoDip: JURIDICO, secret: SIGN }), false, 'no se puede «reactivar» editando la base de datos');
+});
+
+test('nadie, ni administración, lee o escribe el visto bueno por la API genérica', () => {
+  const ADMIN = { id: 'a', dip: '12345678Z', roles: ['presidencia', 'administracion'] };
+  assert.equal(readPlan('placetaone', 'juridico', ADMIN).allow, false);
+  assert.equal(writePlan({ path: 'placetaone', id: 'juridico', method: 'PUT', user: ADMIN, body: { aprobado: true } }).allow, false);
 });

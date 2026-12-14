@@ -28,6 +28,7 @@ Fecha de referencia: 14 de diciembre de 2026.
 | Motor de datos | Sondeo compartido, sin redibujar si nada cambia, pausa con pestaña oculta, estado de la interfaz conservado | Chromium: 12 peticiones en 17 s visible, 0 oculta; texto y desplegables conservados |
 | Pruebas de selección | Corrección en el servidor, intentos solo de alta, fecha del servidor, micrófono permitido | `test/pruebas.test.js`, `test/records-api.test.js`; prueba hecha en Chromium con micrófono simulado |
 | PlacetaOne | Conceptos de nómina por periodo; complemento al aprobar una tarea, idempotente | `test/placetaone.test.js`, `test/placetaone-api.test.js`; Chromium con PlacetaOne simulado |
+| Visto bueno jurídico | Sin visto bueno del DIP de `PLACETAONE_DIP` no se registran complementos; firmado y auditado | `test/placetaone.test.js`, `test/placetaone-api.test.js`; Chromium |
 | Experiencia móvil | Barra inferior, barra de aplicación, hoja «Más» con roles y cuenta | Capturas a 390 px y 1280 px |
 
 ## Pendiente
@@ -38,7 +39,7 @@ Fecha de referencia: 14 de diciembre de 2026.
 - **Límite global en Vercel.** `/api/verificar` ya tiene un límite por instancia (30/min por IP); para un límite global hay que añadir una regla en el firewall de Vercel.
 - **Configurar** `PLACETAID_CLIENT_SECRET`, `RSP_VERIFY_URL`, `RSP_API_KEY` y `NEXE_SIGNING_SECRET` en Vercel y comprobarlo en `/api/estado`. Sin RSP nadie puede firmar.
 - **Probar el acceso real con PlacetaID** en el despliegue: aquí solo se ha probado con PlacetaID simulado.
-- **Configurar PlacetaOne** en Vercel: `PLACETAONE_API_KEY`, `PLACETAONE_EMPRESA_ID` (UUID), `PLACETAONE_CIP` (`CIP-00000003`) y `PLACETAONE_UNIDAD`. La autenticación por `X-API-Key` está comprobada contra one.laplaceta.org. Falta confirmar la moneda de los importes.
+- **Configurar PlacetaOne** en Vercel: `PLACETAONE_API_KEY`, `PLACETAONE_EMPRESA_ID` (UUID), `PLACETAONE_CIP` (`CIP-00000003`), `PLACETAONE_UNIDAD` y `PLACETAONE_DIP` (responsable jurídico, que debe dar su visto bueno en Nexe). La autenticación por `X-API-Key` está comprobada contra one.laplaceta.org. Falta confirmar la moneda de los importes.
 - **Revisar las plazas adjudicadas antes de este cambio**: quedaron a nombre de quien las adjudicó. Nóminas ya no depende de eso, pero conviene corregir `owner_id` en `nexe_documents` para `notas/%/res`.
 - **Juntas y mandatos** (dos años, renovaciones anuales, avisos). No construido.
 - **Departamentos y proyectos** con paneles propios y presupuestos. Solo tablas base.
@@ -51,6 +52,8 @@ Fecha de referencia: 14 de diciembre de 2026.
 - **Revisión jurídica** del convenio (artículos 29, 41, 42 y 60).
 
 ## Decisiones que conviene revisar
+
+- **El DIP de presidencia `23749931M` no pasa la comprobación de letra de control** (le correspondería la Q). La firma del convenio exige esa letra, así que presidencia no podría firmar. Hay que confirmar si los DIP siguen el algoritmo del DNI o corregir el DIP.
 
 - **Administración concedida por plaza.** Resuelto: solo presidencia puede crear o cambiar convocatorias que conceden administración.
 - **Administración lee todos los registros** a través de la API de documentos, igual que presidencia. El archivo de presidencia añade la vista ordenada por persona.

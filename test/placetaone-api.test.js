@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
 import handler from '../api/placetaone.js';
+import { firmarVistoBueno } from '../api/_placetaone.js';
 
 const SECRET = 'test-session-secret-that-is-long-enough';
 const ADMIN = { id: 'uuid-admin', dip: '87654321X', nombre: 'Admin', rol: 'administracion', activo: true };
@@ -12,7 +13,10 @@ const ENV = {
   NEXE_SESSION_SECRET: SECRET, SUPABASE_URL: 'https://supabase.example', SUPABASE_SECRET_KEY: 'k',
   PLACETAONE_URL: 'https://one.example', PLACETAONE_API_KEY: 'clave-one', PLACETAONE_EMPRESA_ID: '9b2c1d3e-0001-4a6b-9e8c-000000000001',
   PLACETAONE_CIP: 'CIP-00000001', PLACETAONE_UNIDAD: UNIDAD,
+  PLACETAONE_DIP: '11111111H', NEXE_SIGNING_SECRET: 'f'.repeat(40),
 };
+const JURIDICO = { id: 'uuid-jur', dip: '11111111H', nombre: 'Jurídico', rol: 'aspirante', activo: true };
+const vistoBueno = (aprobado = true) => firmarVistoBueno({ dip: '11111111H', aprobado, at: new Date().toISOString() }, 'f'.repeat(40));
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
 const cookieFor = dip => {
   const payload = Buffer.from(JSON.stringify({ dip, iat: Date.now() })).toString('base64url');
@@ -23,7 +27,7 @@ const responseMock = () => ({
   status(c) { this.statusCode = c; return this; }, setHeader(k, v) { this.headers[k] = v; }, json(v) { this.body = v; return this; },
 });
 
-async function scenario({ session, tasks = {}, upstream }, fn) {
+async function scenario({ session, tasks = {}, upstream, juridico = vistoBueno() }, fn) {
   const previous = Object.fromEntries(Object.keys(ENV).map(k => [k, process.env[k]]));
   Object.assign(process.env, ENV);
   const originalFetch = globalThis.fetch;
@@ -39,6 +43,7 @@ async function scenario({ session, tasks = {}, upstream }, fn) {
       const path = url.searchParams.get('collection_path')?.replace(/^eq\./, '');
       const id = url.searchParams.get('document_id')?.replace(/^eq\./, '');
       if (path === 'tasks' && tasks[id]) return json([{ payload: tasks[id] }]);
+      if (path === 'placetaone' && id === 'juridico' && juridico) return json([{ payload: juridico }]);
       return json([]);
     }
     if (url.pathname.startsWith('/rest/v1/rpc/')) {
@@ -139,5 +144,59 @@ test('registrar tarea: si ya está registrada no se vuelve a llamar; solo admini
     await handler({ method: 'POST', body: { action: 'registrar-tarea', taskId: 't1' }, headers: headers(PERSONA.dip) }, res);
     assert.equal(res.statusCode, 403);
     assert.equal(calls.one.length, 0);
+  });
+});
+
+test('sin visto bueno jurídico no se llama a PlacetaOne', async () => {
+  const tasks = { t1: { title: 'T', status: 'approved', assignee: '23749931M', reward: 10 } };
+  for (const juridico of [null, vistoBueno(false)]) {
+    await scenario({ session: ADMIN, tasks, juridico, upstream: () => { throw new Error('no debería llamarse'); } }, async calls => {
+      const res = responseMock();
+      await handler({ method: 'POST', body: { action: 'registrar-tarea', taskId: 't1' }, headers: headers(ADMIN.dip) }, res);
+      assert.equal(res.statusCode, 409);
+      assert.equal(res.body.error, 'juridico_pendiente');
+      assert.equal(calls.one.length, 0);
+      assert.equal(calls.rpc.length, 0);
+    });
+  }
+});
+
+test('solo la persona responsable da el visto bueno, confirmando su DIP', async () => {
+  await scenario({ session: ADMIN, juridico: null, upstream: () => json({}) }, async calls => {
+    const res = responseMock();
+    await handler({ method: 'POST', body: { action: 'visto-bueno', aprobar: true, confirmDip: ADMIN.dip }, headers: headers(ADMIN.dip) }, res);
+    assert.equal(res.statusCode, 403, 'administración no puede darlo');
+    assert.equal(calls.rpc.length, 0);
+  });
+  await scenario({ session: JURIDICO, juridico: null, upstream: () => json({}) }, async calls => {
+    const wrong = responseMock();
+    await handler({ method: 'POST', body: { action: 'visto-bueno', aprobar: true, confirmDip: '12345678Z' }, headers: headers(JURIDICO.dip) }, wrong);
+    assert.equal(wrong.statusCode, 400);
+    assert.equal(wrong.body.error, 'confirm_dip_mismatch');
+    const res = responseMock();
+    await handler({ method: 'POST', body: { action: 'visto-bueno', aprobar: true, confirmDip: '11111111-h' }, headers: headers(JURIDICO.dip) }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.aprobado, true);
+    assert.equal(calls.rpc.length, 1);
+    assert.equal(calls.rpc[0].p_collection, 'placetaone');
+    assert.equal(calls.rpc[0].p_document_id, 'juridico');
+    assert.equal(calls.rpc[0].p_actor, JURIDICO.id);
+    assert.match(calls.rpc[0].p_payload.firma, /^[\w-]{43}$/);
+  });
+});
+
+test('estado del visto bueno: responsable y administración sí; el resto, no', async () => {
+  await scenario({ session: JURIDICO, upstream: () => json({}) }, async () => {
+    const res = responseMock();
+    await handler({ method: 'GET', query: { estado: 'juridico' }, headers: headers(JURIDICO.dip) }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.aprobado, true);
+    assert.equal(res.body.puedeDecidir, true);
+    assert.equal(res.body.responsable.includes('11111111'), false, 'DIP enmascarado');
+  });
+  await scenario({ session: PERSONA, upstream: () => json({}) }, async () => {
+    const res = responseMock();
+    await handler({ method: 'GET', query: { estado: 'juridico' }, headers: headers(PERSONA.dip) }, res);
+    assert.equal(res.statusCode, 403);
   });
 });

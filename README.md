@@ -187,7 +187,19 @@ navegador.
 Variables: `PLACETAONE_API_KEY` (se envía en la cabecera `X-API-Key`), `PLACETAONE_URL` (opcional,
 por defecto `https://one.laplaceta.org`),
 `PLACETAONE_EMPRESA_ID` (UUID de la empresa), `PLACETAONE_CIP` y `PLACETAONE_UNIDAD` (UUID por defecto). Un proyecto
-puede tener su propia unidad en el campo `placetaoneUnidad`. `/api/estado` indica si falta algo.
+puede tener su propia unidad en el campo `placetaoneUnidad`. Para registrar complementos hace falta
+además `PLACETAONE_DIP` (ver abajo). `/api/estado` indica si falta algo.
 
-El artículo 29 del convenio exige revisión jurídica antes de activar complementos: hasta
-entonces basta con no configurar `PLACETAONE_CIP` y no se registrará ninguno.
+### Visto bueno jurídico (artículo 29)
+
+El artículo 29 del convenio exige revisión jurídica antes de activar complementos.
+`PLACETAONE_DIP` es el DIP de la persona responsable jurídica. Mientras esa persona no dé su
+visto bueno, aprobar una tarea **no** registra nada en PlacetaOne (la API responde
+`juridico_pendiente` y no se hace ninguna llamada).
+
+- Lo da o lo retira solo esa persona, con su sesión de PlacetaID, desde la pestaña del
+  convenio: marca la casilla de revisión del artículo 29 y vuelve a escribir su DIP.
+  Administración ve el estado, pero no puede cambiarlo.
+- El visto bueno se guarda en `placetaone/juridico`, firmado con `NEXE_SIGNING_SECRET`, y queda
+  en el registro de auditoría. Ni administración puede leerlo o escribirlo por la API genérica.
+- Deja de valer si cambia `PLACETAONE_DIP` o si alguien altera el registro en la base de datos.
