@@ -5,6 +5,7 @@ import { isDip } from './_security.js';
 
 export const PERIODO = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CIP = /^CIP-\d{8}$/;
 
 // Servicio oficial de PlacetaOne. PLACETAONE_URL solo hace falta para apuntar a otro (pruebas).
 export const DEFAULT_PLACETAONE_URL = 'https://one.laplaceta.org';
@@ -20,7 +21,7 @@ export function placetaoneConfig(env = process.env) {
     origin,
     apiKey: String(env.PLACETAONE_API_KEY || '').trim(),
     empresa: String(env.PLACETAONE_EMPRESA_ID || '').trim(),
-    cip: String(env.PLACETAONE_CIP || '').trim(),
+    cip: String(env.PLACETAONE_CIP || '').trim().toUpperCase(),
     unidad: String(env.PLACETAONE_UNIDAD || '').trim(),
   };
 }
@@ -34,7 +35,8 @@ export function placetaoneMissing(env = process.env) {
   return {
     // El id de empresa de PlacetaOne es un UUID.
     conceptos: [...base, ...(UUID.test(c.empresa) ? [] : ['PLACETAONE_EMPRESA_ID'])],
-    tareas: [...base, ...(c.cip ? [] : ['PLACETAONE_CIP'])],
+    // CIP de la entidad, con el formato CIP-00000000.
+    tareas: [...base, ...(CIP.test(c.cip) ? [] : ['PLACETAONE_CIP'])],
   };
 }
 

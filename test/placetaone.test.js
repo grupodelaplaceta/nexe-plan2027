@@ -28,6 +28,8 @@ test('configuración: HTTPS obligatorio y variables pendientes por función', ()
   assert.equal(placetaoneConfig({}).origin, 'https://one.laplaceta.org', 'por defecto, el servicio oficial');
   assert.equal(placetaoneConfig({ ...ENV, PLACETAONE_URL: 'http://one.example' }).origin, null);
   assert.deepEqual(placetaoneMissing({ ...ENV, PLACETAONE_EMPRESA_ID: 'x' }).conceptos, ['PLACETAONE_EMPRESA_ID'], 'la empresa es un UUID');
+  assert.deepEqual(placetaoneMissing({ ...ENV, PLACETAONE_CIP: '00000003' }).tareas, ['PLACETAONE_CIP'], 'el CIP lleva el prefijo CIP-');
+  assert.equal(placetaoneConfig({ ...ENV, PLACETAONE_CIP: ' cip-00000003 ' }).cip, 'CIP-00000003');
 });
 
 test('la URL de conceptos lleva la empresa (UUID) y el periodo', () => {
