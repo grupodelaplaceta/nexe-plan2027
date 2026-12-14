@@ -137,7 +137,56 @@ añadir una regla en el firewall de Vercel.
 
 ## Cabeceras y CSP
 
-`vercel.json` contiene la Content-Security-Policy y las cabeceras de seguridad. La política
-permite solo el script en línea de `maqueta.html` mediante su huella SHA-256. Tras cualquier
-cambio en ese script ejecuta `npm run csp` y después `npm run test:unit`: la prueba
-`headers.test.js` falla si la huella no coincide.
+La interfaz está en `maqueta.html` (estructura), `app.css` (estilos) y `app.js` (lógica).
+Ninguna página tiene scripts en línea, ni siquiera las que genera el servidor (la página de
+alta tras PlacetaID carga `registro.js`). Por eso la CSP solo permite `script-src 'self'` y no
+hay huellas que recalcular. `npm run csp` regenera las cabeceras de `vercel.json` y
+`npm run check` falla si hay un script en línea o si `vercel.json` no está al día.
+
+`Permissions-Policy` permite el micrófono solo a Nexe (`microphone=(self)`): las pruebas de
+selección lo necesitan para detectar voz. Fuentes e imágenes se guardan una semana en caché.
+`manifest.webmanifest` permite instalar Nexe como aplicación en el móvil.
+
+## Motor de datos de la interfaz
+
+- Una sola consulta periódica por colección (cada 8 s), compartida por todas las vistas.
+- La interfaz solo se redibuja si los datos han cambiado, y al redibujar conserva los
+  desplegables abiertos, el texto que se está escribiendo y el foco.
+- Con la pestaña oculta no se hace ninguna petición; al volver se refresca todo al momento.
+- Tras guardar, la colección afectada se vuelve a leer en el acto.
+- Tras un error, la espera se duplica hasta un máximo de 60 s.
+- Si la sesión caduca, aparece un aviso con el enlace para volver a entrar; sin conexión,
+  otro aviso, y los datos se refrescan al recuperarla.
+- El panel de selección lee inscripciones, intentos y notas de todas las personas con seis
+  consultas (`/api/nexe-records?group=…`, solo administración) en lugar de 1 + 5 por persona.
+
+## Pruebas de selección
+
+Las pruebas se corrigen en el servidor al enviarlas: la nota se guarda en
+`notas/<dip>/r/<intento>` y las respuestas correctas nunca salen del servidor. La fecha del
+intento la fija el servidor (de ella depende la vigencia de seis meses) y un intento solo se
+puede crear, nunca sobrescribir: así nadie borra una invalidación. Administración conserva
+el botón para corregir intentos antiguos.
+
+## PlacetaOne
+
+`/api/placetaone` conecta Nexe con la API de backend de PlacetaOne. La clave nunca llega al
+navegador.
+
+- **Conceptos de nómina** (`GET /api/v1/bk/empresas/{id}/nomina/conceptos`, permiso
+  `nominas:read`). La pestaña Nóminas muestra una línea por retribución y por complemento
+  del periodo, con totales. Cada persona ve solo sus líneas; administración y presidencia, todas.
+  Es solo lectura: no emite nada.
+- **Complementos de tareas** (`POST /api/v1/bk/tareas`, permiso `tareas:gestionar`). Al aprobar
+  una tarea, Nexe registra su complemento con la persona asignada, el título y el importe de
+  la tarea, que siempre se leen del servidor. La referencia externa es `NEXE-TAREA-<id>`, así
+  que repetir el registro no lo duplica. El resultado queda en la tarea: «Complemento en
+  PlacetaOne» o, si PlacetaOne responde 422 (la persona no tiene puesto o cuenta, o la unidad
+  está cerrada), el motivo y un botón para reintentar.
+
+Variables: `PLACETAONE_URL`, `PLACETAONE_API_KEY` (se envía como `Authorization: Bearer`),
+`PLACETAONE_EMPRESA_ID`, `PLACETAONE_CIP` y `PLACETAONE_UNIDAD` (UUID por defecto). Un proyecto
+puede tener su propia unidad en el campo `placetaoneUnidad`. `/api/estado` indica si falta algo.
+
+El artículo 29 del convenio exige revisión jurídica antes de activar complementos: hasta
+entonces basta con no configurar `PLACETAONE_CIP` y no se registrará ninguno.

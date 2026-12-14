@@ -1,0 +1,14 @@
+{
+  "name": "Nexe · Grupo de La Placeta",
+  "short_name": "Nexe",
+  "description": "Convocatorias, pruebas, expedientes, convenio y calendario del Grupo de La Placeta.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F3F5F1",
+  "theme_color": "#14312D",
+  "icons": [
+    { "src": "/nexe-favi.png", "sizes": "1080x1080", "type": "image/png", "purpose": "any" }
+  ]
+}

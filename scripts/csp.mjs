@@ -1,24 +1,26 @@
-// Calcula las huellas de los scripts en línea de maqueta.html y actualiza la
-// Content-Security-Policy de vercel.json. Ejecutar tras cualquier cambio en el
-// script principal:   node scripts/csp.mjs
-//   node scripts/csp.mjs --check   → falla si vercel.json no coincide (para CI y tests)
+// Genera las cabeceras de seguridad y caché de vercel.json.
+// La interfaz no tiene scripts en línea: todo el JavaScript se sirve desde
+// archivos propios (app.js, registro.js, verificar.js…), así que la CSP solo
+// permite 'self' y no hay huellas que mantener.
+//   node scripts/csp.mjs           → reescribe las cabeceras de vercel.json
+//   node scripts/csp.mjs --check   → falla si vercel.json no coincide o hay scripts en línea
 import fs from 'node:fs';
-import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export function inlineScriptHashes(html) {
-  // Solo <script> sin atributos: los externos (<script src>) se cubren con 'self'.
-  return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    .map(m => `'sha256-${crypto.createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+// Scripts en línea (cualquier <script> sin src). Deben ser cero.
+export function inlineScripts(html) {
+  return [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
 }
 
-export function buildCsp(hashes) {
+export const HTML_FILES = ['maqueta.html', 'index.html', 'verificar.html', 'legal/privacidad.html', 'legal/terminos.html'];
+
+export function buildCsp() {
   return [
     "default-src 'self'",
-    `script-src 'self' ${hashes.join(' ')}`,
+    "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self'",
@@ -39,11 +41,15 @@ export function securityHeaders(csp) {
     { key: 'X-Frame-Options', value: 'DENY' },
     { key: 'X-Content-Type-Options', value: 'nosniff' },
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-    { key: 'Permissions-Policy', value: 'camera=(), geolocation=(), payment=(), microphone=(), usb=()' },
+    { key: 'Permissions-Policy', value: 'camera=(), geolocation=(), payment=(), microphone=(self), usb=()' },
     { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
     { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
   ];
 }
+
+// Fuentes e imágenes cambian muy poco: una semana en caché y revalidación en segundo
+// plano. HTML, JS y CSS usan la política por defecto de Vercel (revalidar siempre).
+export const LONG_CACHE = ['/nexe-logo.png', '/nexe-favi.png', '/baruta-black.ttf', '/plus-jakarta-sans.ttf'];
 
 export function buildVercelConfig(base, csp) {
   return {
@@ -51,27 +57,30 @@ export function buildVercelConfig(base, csp) {
     headers: [
       { source: '/(.*)', headers: securityHeaders(csp) },
       { source: '/api/(.*)', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
+      ...LONG_CACHE.map(source => ({
+        source,
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }],
+      })),
     ],
   };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const html = fs.readFileSync(path.join(root, 'maqueta.html'), 'utf8');
-  const hashes = inlineScriptHashes(html);
-  if (hashes.length !== 1) {
-    console.error(`Se esperaba un único script en línea y hay ${hashes.length}. Revisa maqueta.html.`);
+  const inline = HTML_FILES.filter(f => inlineScripts(fs.readFileSync(path.join(root, f), 'utf8')).length);
+  if (inline.length) {
+    console.error(`Hay scripts en línea en: ${inline.join(', ')}. Muévelos a un archivo .js propio.`);
     process.exit(1);
   }
-  const csp = buildCsp(hashes);
+  const csp = buildCsp();
   const file = path.join(root, 'vercel.json');
   const current = JSON.parse(fs.readFileSync(file, 'utf8'));
   const next = buildVercelConfig({ cleanUrls: current.cleanUrls, rewrites: current.rewrites }, csp);
   if (process.argv.includes('--check')) {
     const same = JSON.stringify(next.headers) === JSON.stringify(current.headers);
-    if (!same) { console.error('vercel.json no coincide con maqueta.html. Ejecuta: node scripts/csp.mjs'); process.exit(1); }
+    if (!same) { console.error('vercel.json no está al día. Ejecuta: node scripts/csp.mjs'); process.exit(1); }
     console.log('CSP al día.');
   } else {
     fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
-    console.log('vercel.json actualizado. Huella:', hashes[0]);
+    console.log('vercel.json actualizado.');
   }
 }

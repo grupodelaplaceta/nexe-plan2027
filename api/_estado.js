@@ -3,6 +3,7 @@
 // Nunca devuelve valores de variables.
 import { placetaidMissing } from './_placetaid.js';
 import { usableSecret } from './_security.js';
+import { placetaoneMissing } from './_placetaone.js';
 
 export function configuracion(env = process.env) {
   const placetaid = placetaidMissing(env);
@@ -14,7 +15,9 @@ export function configuracion(env = process.env) {
   if (!String(env.RSP_API_KEY || '').trim()) rsp.push('RSP_API_KEY');
   const firma = usableSecret(env.NEXE_SIGNING_SECRET) ? [] : ['NEXE_SIGNING_SECRET'];
   const banco = (env.BANCO_CRM_KEY || env.CRM_READ_KEY || env.BANK_CRM_KEY) ? [] : ['BANCO_CRM_KEY'];
-  return { placetaid, supabase, rsp, firma, banco };
+  const one = placetaoneMissing(env);
+  const placetaone = [...new Set([...one.conceptos, ...one.tareas])];
+  return { placetaid, supabase, rsp, firma, banco, placetaone };
 }
 
 // Mensajes para cada servicio. `aviso` indica un servicio que funciona con limitaciones.
@@ -28,6 +31,7 @@ export function resumen(faltan, tablas = null) {
       para: 'Recibos y CSV del convenio con un secreto propio',
     },
     banco: { listo: !faltan.banco.length, para: 'Nóminas a través del Banco' },
+    placetaone: { listo: !faltan.placetaone.length, para: 'Conceptos de nómina y complementos de tareas en PlacetaOne' },
   };
   // Acceso básico: sin PlacetaID y Supabase nadie puede entrar.
   const acceso = servicios.placetaid.listo && servicios.supabase.listo;

@@ -6,6 +6,7 @@ import { requireUser, requireSameOrigin, sendAuthError, isSchemaMissing } from '
 import { readPlan, writePlan, visibleRow, splitPath } from './_permissions.js';
 import { isAdminRole, rolesOf } from './_roles.js';
 import { MAX_JSON_BYTES, isPlainObject, jsonSize, verifyReceipt } from './_security.js';
+import { corregir, intentoOwner, sanitizeIntento } from './_pruebas.js';
 
 const TABLES = new Set([
   'departments', 'projects', 'tasks', 'task_comments', 'calls', 'tests',
@@ -73,6 +74,38 @@ async function profileIdForDip(sb, dip) {
   return data?.id || null;
 }
 
+// Corrige en el servidor un intento recién enviado y guarda su nota. Las
+// respuestas correctas nunca salen del servidor. Si falla, el intento queda
+// guardado y administración puede corregirlo después desde el panel.
+async function gradeIntento(sb, { dip, intentoId, intento, ownerId, actorId, ip }) {
+  const qids = Object.keys(intento.respuestas || {}).filter(id => ID_PATTERN.test(id));
+  if (!qids.length) return null;
+  const load = async collection => {
+    const { data, error } = await sb.from('nexe_documents')
+      .select('document_id,payload')
+      .eq('collection_path', collection)
+      .in('document_id', qids);
+    if (error) throw error;
+    return data || [];
+  };
+  const [keyRows, questionRows] = await Promise.all([load('keys'), load('questions')]);
+  const keys = Object.fromEntries(keyRows.map(r => [r.document_id, r.payload?.resp]));
+  const questions = Object.fromEntries(questionRows.map(r => [r.document_id, r.payload || {}]));
+  const { nota, max } = corregir(intento.respuestas, keys, questions);
+  const payload = { nota, max, at: new Date().toISOString(), convId: intento.convId, amb: intento.amb, auto: true };
+  const { error } = await sb.rpc('nexe_save_document', {
+    p_collection: `notas/${dip}/r`,
+    p_document_id: intentoId,
+    p_owner: ownerId,
+    p_actor: actorId,
+    p_payload: payload,
+    p_merge: false,
+    p_ip: ip,
+  });
+  if (error) throw error;
+  return { nota, max };
+}
+
 async function handleDocument(req, res, sb, user, ip) {
   const path = String(req.query.path || '');
   const id = String(req.query.id || '');
@@ -111,12 +144,22 @@ async function handleDocument(req, res, sb, user, ip) {
       if (error) return fail(res, 400, error);
     }
 
+    const intentoDip = req.method === 'PUT' ? intentoOwner(path) : null;
+    if (intentoDip) {
+      const clean = sanitizeIntento(body.data);
+      if (!clean) return fail(res, 400, 'invalid_attempt');
+      body.data = clean;
+    }
+
     // Propietaria: la persona misma, o el perfil de la persona afectada
     // cuando administración escribe en su expediente.
     let ownerId = user.id;
     const seg = splitPath(path);
     if (isAdminRole(rolesOf(user)) && ['aspirantes', 'notas', 'res', 'acceptances', 'members'].includes(seg[0])) {
-      ownerId = (await profileIdForDip(sb, id)) || user.id;
+      // En subcolecciones (notas/<dip>/res, aspirantes/<dip>/intentos…) la persona
+      // es el segundo segmento de la ruta; en las colecciones raíz, el id del documento.
+      const personDip = seg.length > 1 ? seg[1] : id;
+      ownerId = (await profileIdForDip(sb, personDip)) || user.id;
     }
 
     const { data, error } = await sb.rpc('nexe_save_document', {
@@ -129,7 +172,20 @@ async function handleDocument(req, res, sb, user, ip) {
       p_ip: ip,
     });
     if (error) throw error;
-    return res.status(200).json({ data: { document_id: data.document_id, payload: data.payload } });
+    let nota = null;
+    if (intentoDip && body.data.estado === 'enviado') {
+      try {
+        nota = await gradeIntento(sb, {
+          dip: intentoDip, intentoId: id, intento: body.data, ownerId, actorId: user.id, ip,
+        });
+      } catch (gradeError) {
+        console.error('[Nexe records] AUTO_GRADE_FAILED', gradeError?.code || 'AUTO_GRADE_FAILED');
+      }
+    }
+    return res.status(200).json({
+      data: { document_id: data.document_id, payload: data.payload },
+      ...(nota ? { nota } : {}),
+    });
   }
 
   if (req.method === 'DELETE') {
@@ -143,6 +199,35 @@ async function handleDocument(req, res, sb, user, ip) {
   }
 
   return fail(res, 405, 'method_not_allowed');
+}
+
+// Lectura agrupada para administración: una consulta por tipo de documento en
+// lugar de una por persona (el panel de selección pedía 1 + 5N).
+const GROUPS = Object.freeze({
+  inscripciones: 'aspirantes/%/inscripciones',
+  intentos: 'aspirantes/%/intentos',
+  notas: 'notas/%/r',
+  mer: 'notas/%/mer',
+  res: 'notas/%/res',
+});
+
+async function handleGroup(req, res, sb, user) {
+  if (req.method !== 'GET') return fail(res, 405, 'method_not_allowed');
+  if (!isAdminRole(rolesOf(user))) return fail(res, 403, 'forbidden');
+  const pattern = GROUPS[String(req.query.group || '')];
+  if (!pattern) return fail(res, 400, 'invalid_group');
+  const { data, error } = await sb.from('nexe_documents')
+    .select('document_id,payload,collection_path')
+    .like('collection_path', pattern)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return res.status(200).json({
+    data: (data || []).map(row => ({
+      dip: splitPath(row.collection_path)[1],
+      document_id: row.document_id,
+      payload: row.payload,
+    })),
+  });
 }
 
 async function handleTable(req, res, sb, user, ip) {
@@ -191,6 +276,7 @@ export default async function handler(req, res) {
   const { user, ip } = session;
   const sb = session.sb;
   try {
+    if (req.query.group !== undefined) return await handleGroup(req, res, sb, user);
     if (req.query.path !== undefined) return await handleDocument(req, res, sb, user, ip);
     return await handleTable(req, res, sb, user, ip);
   } catch (error) {

@@ -5,8 +5,9 @@ import { requireUser } from './_supabase.js';
 async function hasAwardedPlace(sb, user) {
   const { data, error } = await sb.from('nexe_documents')
     .select('payload')
-    .eq('collection_path', `notas/${user.dip}/res`)
-    .eq('owner_id', user.id);
+    .eq('collection_path', `notas/${user.dip}/res`);
+  // Sin filtrar por owner_id: solo administración escribe en notas/<dip>/res y las
+  // adjudicaciones antiguas quedaron a nombre de quien las hizo.
   if (error) throw error;
   return (data || []).some(row => row.payload?.estado === 'plaza');
 }

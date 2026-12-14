@@ -25,6 +25,9 @@ Fecha de referencia: 14 de diciembre de 2026.
 | PlacetaID | Login solo si la integración está completa, DNI y NIE, cookie de sesión común, registro con aceptación legal | `test/placetaid.test.js`, `test/placetaid-registration.test.js` |
 | Diagnóstico | `/api/estado`: servicios listos y, para administración, qué falta | `test/estado.test.js` |
 | Convocatorias de administración | Solo presidencia crea o cambia convocatorias que conceden administración | `test/permisos.test.js`; selector comprobado en Chromium |
+| Motor de datos | Sondeo compartido, sin redibujar si nada cambia, pausa con pestaña oculta, estado de la interfaz conservado | Chromium: 12 peticiones en 17 s visible, 0 oculta; texto y desplegables conservados |
+| Pruebas de selección | Corrección en el servidor, intentos solo de alta, fecha del servidor, micrófono permitido | `test/pruebas.test.js`, `test/records-api.test.js`; prueba hecha en Chromium con micrófono simulado |
+| PlacetaOne | Conceptos de nómina por periodo; complemento al aprobar una tarea, idempotente | `test/placetaone.test.js`, `test/placetaone-api.test.js`; Chromium con PlacetaOne simulado |
 | Experiencia móvil | Barra inferior, barra de aplicación, hoja «Más» con roles y cuenta | Capturas a 390 px y 1280 px |
 
 ## Pendiente
@@ -35,12 +38,14 @@ Fecha de referencia: 14 de diciembre de 2026.
 - **Límite global en Vercel.** `/api/verificar` ya tiene un límite por instancia (30/min por IP); para un límite global hay que añadir una regla en el firewall de Vercel.
 - **Configurar** `PLACETAID_CLIENT_SECRET`, `RSP_VERIFY_URL`, `RSP_API_KEY` y `NEXE_SIGNING_SECRET` en Vercel y comprobarlo en `/api/estado`. Sin RSP nadie puede firmar.
 - **Probar el acceso real con PlacetaID** en el despliegue: aquí solo se ha probado con PlacetaID simulado.
+- **Configurar PlacetaOne** (`PLACETAONE_*`) y confirmar con PlacetaOne la forma de autenticación (hoy `Authorization: Bearer`) y la moneda de los importes.
+- **Revisar las plazas adjudicadas antes de este cambio**: quedaron a nombre de quien las adjudicó. Nóminas ya no depende de eso, pero conviene corregir `owner_id` en `nexe_documents` para `notas/%/res`.
 - **Juntas y mandatos** (dos años, renovaciones anuales, avisos). No construido.
 - **Departamentos y proyectos** con paneles propios y presupuestos. Solo tablas base.
 - **Reuniones, convocatorias y actas.** No construido. El rol de secretaría ya tiene capacidad reservada para redactar actas.
 - **Documentación y certificados.** No construido.
 - **Recursos digitales.** No construido.
-- **Economía interna y quema de Placetas.** No construido. El artículo 29 del convenio exige revisión jurídica antes de activar cualquier complemento.
+- **Economía interna y quema de Placetas.** Los complementos de tareas ya se registran en PlacetaOne; la quema de Placetas sigue sin construir. El artículo 29 del convenio exige revisión jurídica antes de activar cualquier complemento.
 - **Formación e informes.** No construido.
 - **Convenios anteriores.** Las aceptaciones sin recibo no pasan la validación nueva.
 - **Revisión jurídica** del convenio (artículos 29, 41, 42 y 60).

@@ -114,10 +114,15 @@ export function writePlan({ path, id, method, user, body, current, assignedProje
     return id === dip ? { allow: true } : deny;
   }
 
-  // Inscripciones e intentos de pruebas dentro de su propio expediente.
-  if (seg.length === 3 && root === 'aspirantes' && seg[1] === dip
-      && ['inscripciones', 'intentos'].includes(seg[2])) {
+  // Inscripciones dentro de su propio expediente.
+  if (seg.length === 3 && root === 'aspirantes' && seg[1] === dip && seg[2] === 'inscripciones') {
     return { allow: true };
+  }
+
+  // Intentos de pruebas: solo se crean. Así nadie borra una invalidación
+  // (que resta puntos) ni cambia un intento ya enviado.
+  if (seg.length === 3 && root === 'aspirantes' && seg[1] === dip && seg[2] === 'intentos') {
+    return method === 'PUT' && !current ? { allow: true } : deny;
   }
 
   // Comentarios de tareas: solo crear o editar los propios.
