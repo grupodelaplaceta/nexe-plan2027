@@ -22,9 +22,10 @@ const RESPUESTA = {
 test('configuración: HTTPS obligatorio y variables pendientes por función', () => {
   assert.deepEqual(placetaoneMissing(ENV), { conceptos: [], tareas: [] });
   assert.deepEqual(placetaoneMissing({}), {
-    conceptos: ['PLACETAONE_URL', 'PLACETAONE_API_KEY', 'PLACETAONE_EMPRESA_ID'],
-    tareas: ['PLACETAONE_URL', 'PLACETAONE_API_KEY', 'PLACETAONE_CIP'],
+    conceptos: ['PLACETAONE_API_KEY', 'PLACETAONE_EMPRESA_ID'],
+    tareas: ['PLACETAONE_API_KEY', 'PLACETAONE_CIP'],
   });
+  assert.equal(placetaoneConfig({}).origin, 'https://one.laplaceta.org', 'por defecto, el servicio oficial');
   assert.equal(placetaoneConfig({ ...ENV, PLACETAONE_URL: 'http://one.example' }).origin, null);
 });
 

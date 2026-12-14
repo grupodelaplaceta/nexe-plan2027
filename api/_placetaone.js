@@ -6,8 +6,11 @@ import { isDip } from './_security.js';
 export const PERIODO = /^\d{4}-(0[1-9]|1[0-2])$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Servicio oficial de PlacetaOne. PLACETAONE_URL solo hace falta para apuntar a otro (pruebas).
+export const DEFAULT_PLACETAONE_URL = 'https://one.laplaceta.org';
+
 export function placetaoneConfig(env = process.env) {
-  const raw = String(env.PLACETAONE_URL || '').trim();
+  const raw = String(env.PLACETAONE_URL || '').trim() || DEFAULT_PLACETAONE_URL;
   let origin = null;
   try {
     const url = new URL(raw.includes('://') ? raw : `https://${raw}`);
