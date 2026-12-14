@@ -292,9 +292,10 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTim
 const P1_ERR={
   placetaone_not_configured:'PlacetaOne no está configurado en Nexe: el complemento no se ha registrado.',
   placetaone_unreachable:'No se pudo conectar con PlacetaOne. Inténtalo más tarde.',
-  placetaone_rejected:'PlacetaOne ha rechazado las credenciales de Nexe.',
+  placetaone_rejected:'PlacetaOne ha rechazado la clave de Nexe (PLACETAONE_API_KEY).',
+  placetaone_forbidden:'La clave de PlacetaOne no tiene permiso para esta operación (nominas:read o tareas:gestionar).',
   placetaone_not_found:'PlacetaOne no reconoce la empresa configurada.',
-  placetaone_unprocessable:'PlacetaOne no ha aceptado la tarea',
+  placetaone_unprocessable:'PlacetaOne no ha aceptado la petición',
   placetaone_error:'PlacetaOne no ha podido completar la operación.',
   unidad_not_configured:'Falta la unidad de PlacetaOne del proyecto (o PLACETAONE_UNIDAD).',
   task_not_approved:'La tarea aún no está aprobada.',

@@ -10,7 +10,7 @@ const PERSONA = { id: 'uuid-ana', dip: '23749931M', nombre: 'Ana', rol: 'aspiran
 const UNIDAD = '7c1e9b2a-0005-4a6b-9e8c-000000000005';
 const ENV = {
   NEXE_SESSION_SECRET: SECRET, SUPABASE_URL: 'https://supabase.example', SUPABASE_SECRET_KEY: 'k',
-  PLACETAONE_URL: 'https://one.example', PLACETAONE_API_KEY: 'clave-one', PLACETAONE_EMPRESA_ID: 'emp-1',
+  PLACETAONE_URL: 'https://one.example', PLACETAONE_API_KEY: 'clave-one', PLACETAONE_EMPRESA_ID: '9b2c1d3e-0001-4a6b-9e8c-000000000001',
   PLACETAONE_CIP: 'CIP-00000001', PLACETAONE_UNIDAD: UNIDAD,
 };
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
@@ -69,12 +69,21 @@ test('conceptos: llamada autenticada a PlacetaOne y cada persona ve solo lo suyo
     const res = responseMock();
     await handler({ method: 'GET', query: { periodo: '2026-12' }, headers: headers(PERSONA.dip) }, res);
     assert.equal(res.statusCode, 200);
-    assert.equal(calls.one[0].url.pathname, '/api/v1/bk/empresas/emp-1/nomina/conceptos');
+    assert.equal(calls.one[0].url.pathname, '/api/v1/bk/empresas/9b2c1d3e-0001-4a6b-9e8c-000000000001/nomina/conceptos');
     assert.equal(calls.one[0].url.searchParams.get('periodo'), '2026-12');
-    assert.equal(calls.one[0].init.headers.authorization, 'Bearer clave-one');
+    assert.equal(calls.one[0].init.headers['x-api-key'], 'clave-one');
     assert.equal(res.body.conceptos.length, 2);
     assert.deepEqual(res.body.totales, [{ persona: '23749931M', retribuciones: 2100, complementos: 150, total: 2250 }]);
     assert.equal(JSON.stringify(res.body).includes('clave-one'), false);
+  });
+});
+
+test('conceptos: empresa equivocada (422 de PlacetaOne) se explica sin detalles internos', async () => {
+  await scenario({ session: ADMIN, upstream: () => json({ error: 'Empresa no encontrada en tu entidad' }, 422) }, async () => {
+    const res = responseMock();
+    await handler({ method: 'GET', query: { periodo: '2026-12' }, headers: headers(ADMIN.dip) }, res);
+    assert.equal(res.statusCode, 422);
+    assert.deepEqual(res.body, { error: 'placetaone_unprocessable', mensaje: 'Empresa no encontrada en tu entidad' });
   });
 });
 

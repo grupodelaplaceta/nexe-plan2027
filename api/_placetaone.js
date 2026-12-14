@@ -32,7 +32,8 @@ export function placetaoneMissing(env = process.env) {
   if (!c.origin) base.push('PLACETAONE_URL');
   if (!c.apiKey) base.push('PLACETAONE_API_KEY');
   return {
-    conceptos: [...base, ...(c.empresa ? [] : ['PLACETAONE_EMPRESA_ID'])],
+    // El id de empresa de PlacetaOne es un UUID.
+    conceptos: [...base, ...(UUID.test(c.empresa) ? [] : ['PLACETAONE_EMPRESA_ID'])],
     tareas: [...base, ...(c.cip ? [] : ['PLACETAONE_CIP'])],
   };
 }

@@ -6,7 +6,7 @@ import {
 } from '../api/_placetaone.js';
 
 const ENV = {
-  PLACETAONE_URL: 'https://one.laplaceta.org', PLACETAONE_API_KEY: 'k', PLACETAONE_EMPRESA_ID: 'emp/1',
+  PLACETAONE_URL: 'https://one.laplaceta.org', PLACETAONE_API_KEY: 'k', PLACETAONE_EMPRESA_ID: '9b2c1d3e-0001-4a6b-9e8c-000000000001',
   PLACETAONE_CIP: 'CIP-00000001', PLACETAONE_UNIDAD: '7c1e9b2a-0005-4a6b-9e8c-000000000005',
 };
 const RESPUESTA = {
@@ -27,11 +27,12 @@ test('configuración: HTTPS obligatorio y variables pendientes por función', ()
   });
   assert.equal(placetaoneConfig({}).origin, 'https://one.laplaceta.org', 'por defecto, el servicio oficial');
   assert.equal(placetaoneConfig({ ...ENV, PLACETAONE_URL: 'http://one.example' }).origin, null);
+  assert.deepEqual(placetaoneMissing({ ...ENV, PLACETAONE_EMPRESA_ID: 'x' }).conceptos, ['PLACETAONE_EMPRESA_ID'], 'la empresa es un UUID');
 });
 
-test('la URL de conceptos codifica la empresa y lleva el periodo', () => {
+test('la URL de conceptos lleva la empresa (UUID) y el periodo', () => {
   const url = conceptosUrl(placetaoneConfig(ENV), '2026-12');
-  assert.equal(url.href, 'https://one.laplaceta.org/api/v1/bk/empresas/emp%2F1/nomina/conceptos?periodo=2026-12');
+  assert.equal(url.href, 'https://one.laplaceta.org/api/v1/bk/empresas/9b2c1d3e-0001-4a6b-9e8c-000000000001/nomina/conceptos?periodo=2026-12');
 });
 
 test('cada persona ve solo sus líneas; administración, todas; las líneas inválidas se descartan', () => {

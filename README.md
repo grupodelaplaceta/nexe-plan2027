@@ -184,9 +184,9 @@ navegador.
   PlacetaOne» o, si PlacetaOne responde 422 (la persona no tiene puesto o cuenta, o la unidad
   está cerrada), el motivo y un botón para reintentar.
 
-Variables: `PLACETAONE_API_KEY` (se envía como `Authorization: Bearer`), `PLACETAONE_URL` (opcional,
+Variables: `PLACETAONE_API_KEY` (se envía en la cabecera `X-API-Key`), `PLACETAONE_URL` (opcional,
 por defecto `https://one.laplaceta.org`),
-`PLACETAONE_EMPRESA_ID`, `PLACETAONE_CIP` y `PLACETAONE_UNIDAD` (UUID por defecto). Un proyecto
+`PLACETAONE_EMPRESA_ID` (UUID de la empresa), `PLACETAONE_CIP` y `PLACETAONE_UNIDAD` (UUID por defecto). Un proyecto
 puede tener su propia unidad en el campo `placetaoneUnidad`. `/api/estado` indica si falta algo.
 
 El artículo 29 del convenio exige revisión jurídica antes de activar complementos: hasta

@@ -38,7 +38,7 @@ Fecha de referencia: 14 de diciembre de 2026.
 - **Límite global en Vercel.** `/api/verificar` ya tiene un límite por instancia (30/min por IP); para un límite global hay que añadir una regla en el firewall de Vercel.
 - **Configurar** `PLACETAID_CLIENT_SECRET`, `RSP_VERIFY_URL`, `RSP_API_KEY` y `NEXE_SIGNING_SECRET` en Vercel y comprobarlo en `/api/estado`. Sin RSP nadie puede firmar.
 - **Probar el acceso real con PlacetaID** en el despliegue: aquí solo se ha probado con PlacetaID simulado.
-- **Configurar PlacetaOne** (`PLACETAONE_*`) y confirmar con PlacetaOne la forma de autenticación (hoy `Authorization: Bearer`) y la moneda de los importes.
+- **Configurar PlacetaOne** en Vercel: `PLACETAONE_API_KEY`, `PLACETAONE_EMPRESA_ID` (UUID), `PLACETAONE_CIP` y `PLACETAONE_UNIDAD`. La autenticación por `X-API-Key` está comprobada contra one.laplaceta.org. Falta confirmar la moneda de los importes.
 - **Revisar las plazas adjudicadas antes de este cambio**: quedaron a nombre de quien las adjudicó. Nóminas ya no depende de eso, pero conviene corregir `owner_id` en `nexe_documents` para `notas/%/res`.
 - **Juntas y mandatos** (dos años, renovaciones anuales, avisos). No construido.
 - **Departamentos y proyectos** con paneles propios y presupuestos. Solo tablas base.

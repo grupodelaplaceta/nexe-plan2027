@@ -26,7 +26,8 @@ async function callPlacetaone(config, url, init = {}) {
       ...init,
       headers: {
         accept: 'application/json',
-        authorization: `Bearer ${config.apiKey}`,
+        // PlacetaOne autentica con la cabecera X-API-Key (comprobado contra one.laplaceta.org).
+        'x-api-key': config.apiKey,
         ...(init.body ? { 'content-type': 'application/json' } : {}),
       },
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -43,7 +44,8 @@ async function callPlacetaone(config, url, init = {}) {
 // Traduce la respuesta de PlacetaOne a un error de Nexe sin reenviar detalles internos.
 function upstreamError(res, status, body) {
   if (status === 0) return fail(res, 502, 'placetaone_unreachable');
-  if (status === 401 || status === 403) return fail(res, 502, 'placetaone_rejected');
+  if (status === 401) return fail(res, 502, 'placetaone_rejected');
+  if (status === 403) return fail(res, 502, 'placetaone_forbidden');
   if (status === 404) return fail(res, 502, 'placetaone_not_found');
   if (status === 422) {
     const mensaje = typeof body?.error === 'string' ? body.error.slice(0, 200)
