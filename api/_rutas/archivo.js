@@ -1,10 +1,10 @@
 // Archivo de presidencia. Solo lectura, solo para el rol presidencia.
 //   GET /api/archivo             → lista de personas con roles y plazas
 //   GET /api/archivo?dip=XXXX    → ficha completa de una persona
-import { requireUser, sendAuthError } from './_supabase.js';
-import { isPresidentRole, rolesOf } from './_roles.js';
-import { isDip } from './_security.js';
-import { listaArchivo, fichaArchivo } from './_archivo.js';
+import { requireUser, sendAuthError } from '../_supabase.js';
+import { isPresidentRole, rolesOf } from '../_roles.js';
+import { isDip } from '../_security.js';
+import { listaArchivo, fichaArchivo } from '../_archivo.js';
 
 async function rows(sb, query) {
   const { data, error } = await query;

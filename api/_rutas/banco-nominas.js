@@ -1,5 +1,5 @@
-import { isAdminRole, isPresidentRole, rolesOf } from './_roles.js';
-import { requireUser } from './_supabase.js';
+import { isAdminRole, isPresidentRole, rolesOf } from '../_roles.js';
+import { requireUser } from '../_supabase.js';
 
 // BFF Vercel: las credenciales del Banco nunca llegan al navegador.
 async function hasAwardedPlace(sb, user) {

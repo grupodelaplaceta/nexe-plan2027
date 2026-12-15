@@ -2,10 +2,10 @@
 // No requiere sesión. Devuelve solo lo necesario para comprobar la autenticidad:
 // nunca el DIP completo, la IP ni el navegador.
 // GET /api/verificar?csv=NXE-XXXX-XXXX-XXXX
-import { serverSupabase } from './_supabase.js';
-import { normalizeCsv } from './_convenio.js';
-import { clientIp, rateLimit, usableSecret } from './_security.js';
-import { resultadoFirma, resultadoConvenio, RESULTADO_NO_ENCONTRADO } from './_verificacion.js';
+import { serverSupabase } from '../_supabase.js';
+import { normalizeCsv } from '../_convenio.js';
+import { clientIp, rateLimit, usableSecret } from '../_security.js';
+import { resultadoFirma, resultadoConvenio, RESULTADO_NO_ENCONTRADO } from '../_verificacion.js';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');

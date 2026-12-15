@@ -1,4 +1,4 @@
-import { requireSameOrigin } from './_supabase.js';
+import { requireSameOrigin } from '../_supabase.js';
 
 export default function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');

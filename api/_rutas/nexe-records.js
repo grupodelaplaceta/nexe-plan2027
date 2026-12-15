@@ -2,11 +2,11 @@
 // - Lectura: filtrada por persona según api/_permissions.js.
 // - Escritura: validada, con comprobación de origen y auditoría atómica
 //   (la función SQL escribe el dato y su entrada de auditoría en una transacción).
-import { requireUser, requireSameOrigin, sendAuthError, isSchemaMissing } from './_supabase.js';
-import { readPlan, writePlan, visibleRow, splitPath } from './_permissions.js';
-import { isAdminRole, rolesOf } from './_roles.js';
-import { MAX_JSON_BYTES, isPlainObject, jsonSize, verifyReceipt } from './_security.js';
-import { corregir, intentoOwner, sanitizeIntento } from './_pruebas.js';
+import { requireUser, requireSameOrigin, sendAuthError, isSchemaMissing } from '../_supabase.js';
+import { readPlan, writePlan, visibleRow, splitPath } from '../_permissions.js';
+import { isAdminRole, rolesOf } from '../_roles.js';
+import { MAX_JSON_BYTES, isPlainObject, jsonSize, verifyReceipt } from '../_security.js';
+import { corregir, intentoOwner, sanitizeIntento } from '../_pruebas.js';
 
 const TABLES = new Set([
   'departments', 'projects', 'tasks', 'task_comments', 'calls', 'tests',

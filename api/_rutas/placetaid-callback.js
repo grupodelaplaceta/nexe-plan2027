@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import { cookie, serverSupabase } from './_supabase.js';
-import { PRIVACY_VERSION, TERMS_VERSION } from './_legal.js';
-import { escapeHtml, placetaidOrigin, redirectUri, sendCallbackMessage } from './_placetaid.js';
-import { isDip, normalizeDip, sessionCookie } from './_security.js';
+import { cookie, serverSupabase } from '../_supabase.js';
+import { PRIVACY_VERSION, TERMS_VERSION } from '../_legal.js';
+import { escapeHtml, placetaidOrigin, redirectUri, sendCallbackMessage } from '../_placetaid.js';
+import { isDip, normalizeDip, sessionCookie } from '../_security.js';
 
 function safeEqual(left, right) {
   const leftBuffer = Buffer.from(left);

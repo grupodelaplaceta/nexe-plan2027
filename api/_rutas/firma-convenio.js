@@ -2,8 +2,8 @@
 // El texto aceptado se envía al servidor, que calcula su huella (SHA-256),
 // registra la firma en el registro de auditoría y devuelve un recibo firmado
 // con el secreto del servidor. La cuenta solo se guarda con ese recibo.
-import { requireUser, requireSameOrigin, sendAuthError } from './_supabase.js';
-import { buildReceipt, usableSecret, MAX_TEXT_BYTES } from './_security.js';
+import { requireUser, requireSameOrigin, sendAuthError } from '../_supabase.js';
+import { buildReceipt, usableSecret, MAX_TEXT_BYTES } from '../_security.js';
 
 function fail(res, status, error) {
   res.setHeader('Cache-Control', 'no-store');

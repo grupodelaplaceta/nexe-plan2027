@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 import { PRIVACY_VERSION, TERMS_VERSION } from '../api/_legal.js';
 import { PRESIDENTE_DIP } from '../api/_roles.js';
-import handler from '../api/banco-nominas.js';
+import handler from '../api/_rutas/banco-nominas.js';
 
 const sessionSecret = 'test-session-secret-that-is-long-enough';
 

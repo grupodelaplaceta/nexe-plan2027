@@ -6,13 +6,13 @@
 //
 // Las reglas (antelación de 7 días, 10 días por persona, incompatibilidades con
 // actividades y festivos) se aplican aquí, en el servidor. La interfaz solo las refleja.
-import { requireUser, requireSameOrigin, sendAuthError, serverSupabase } from './_supabase.js';
-import { isAdminRole, rolesOf } from './_roles.js';
-import { isPlainObject } from './_security.js';
+import { requireUser, requireSameOrigin, sendAuthError, serverSupabase } from '../_supabase.js';
+import { isAdminRole, rolesOf } from '../_roles.js';
+import { isPlainObject } from '../_security.js';
 import {
   festivosOf, isIsoDate, todayIso, motivoSolicitud, motivoAceptarActividad,
   resumenDescansos, ANOS_CONFIGURADOS, ANTELACION_DIAS,
-} from './_calendario.js';
+} from '../_calendario.js';
 
 const SIGN_STATUS = {
   ano_no_configurado: 400, fecha_invalida: 400, antelacion_insuficiente: 409, es_festivo: 409,

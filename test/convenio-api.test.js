@@ -95,7 +95,7 @@ mock.module('../api/_supabase.js', {
   },
 });
 
-const { default: handler } = await import('../api/convenio.js');
+const { default: handler } = await import('../api/_rutas/convenio.js');
 const { documentHash } = await import('../api/_convenio.js');
 const { TERMS_VERSION, PRIVACY_VERSION } = await import('../api/_legal.js');
 

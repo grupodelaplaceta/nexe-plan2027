@@ -204,3 +204,12 @@ visto bueno, aprobar una tarea **no** registra nada en PlacetaOne (la API respon
 - El visto bueno se guarda en `placetaone/juridico`, firmado con `NEXE_SIGNING_SECRET`, y queda
   en el registro de auditoría. Ni administración puede leerlo o escribirlo por la API genérica.
 - Deja de valer si cambia `PLACETAONE_DIP` o si alguien altera el registro en la base de datos.
+
+## Funciones de Vercel (plan Hobby)
+
+El plan Hobby admite como máximo 12 funciones por despliegue. Por eso Nexe publica
+**una sola función**, `api/router.js`. Los manejadores viven en `api/_rutas/`, y Vercel
+no convierte en función nada que empiece por `_`. `vercel.json` reescribe
+`/api/<ruta>` a `/api/router?__ruta=<ruta>`, así que las URL públicas no cambian.
+Para añadir un endpoint, crea `api/_rutas/<ruta>.js` y regístralo en `RUTAS`
+dentro de `api/router.js`. La prueba `test/router.test.js` falla si alguno queda sin registrar.

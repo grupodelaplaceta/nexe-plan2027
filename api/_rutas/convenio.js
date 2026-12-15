@@ -7,14 +7,14 @@
 // La firma exige: sesión PlacetaID, DIP con letra de control correcta, DIP verificado
 // frente a RSP, aceptación de los textos legales vigentes, estar en la lista de
 // firmantes y volver a escribir el propio DIP (confirmación reforzada).
-import { requireUser, requireSameOrigin, sendAuthError, serverSupabase } from './_supabase.js';
-import { isAdminRole, rolesOf } from './_roles.js';
-import { TERMS_VERSION, PRIVACY_VERSION } from './_legal.js';
-import { MAX_TEXT_BYTES, isPlainObject, isValidDniNie, usableSecret } from './_security.js';
+import { requireUser, requireSameOrigin, sendAuthError, serverSupabase } from '../_supabase.js';
+import { isAdminRole, rolesOf } from '../_roles.js';
+import { TERMS_VERSION, PRIVACY_VERSION } from '../_legal.js';
+import { MAX_TEXT_BYTES, isPlainObject, isValidDniNie, usableSecret } from '../_security.js';
 import {
   documentHash, normalizeFirmantes, convenioStatus, buildSignatureReceipt,
   verifySignatureReceipt, convenioCsv, maskDip, CONVENIO_FIELDS_MAX,
-} from './_convenio.js';
+} from '../_convenio.js';
 
 const ANO_PATTERN = /^20[2-9][0-9]$/;
 // Código HTTP de cada motivo de rechazo de firma.

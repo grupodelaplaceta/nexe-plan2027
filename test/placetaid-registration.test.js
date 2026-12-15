@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import callback from '../api/placetaid-callback.js';
-import records from '../api/nexe-records.js';
-import sessionHandler from '../api/placetaid-session.js';
-import register from '../api/placetaid-register.js';
+import callback from '../api/_rutas/placetaid-callback.js';
+import records from '../api/_rutas/nexe-records.js';
+import sessionHandler from '../api/_rutas/placetaid-session.js';
+import register from '../api/_rutas/placetaid-register.js';
 import { PRIVACY_VERSION, TERMS_VERSION } from '../api/_legal.js';
 import { PRESIDENTE_DIP } from '../api/_roles.js';
 

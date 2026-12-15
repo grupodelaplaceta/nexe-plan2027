@@ -1,8 +1,8 @@
 // Registro de auditoría para presidencia. Solo lectura, con datos enmascarados.
 // GET /api/auditoria?limite=100
-import { requireUser, sendAuthError, serverSupabase } from './_supabase.js';
-import { isPresidentRole, rolesOf } from './_roles.js';
-import { shapeRows } from './_auditoria.js';
+import { requireUser, sendAuthError, serverSupabase } from '../_supabase.js';
+import { isPresidentRole, rolesOf } from '../_roles.js';
+import { shapeRows } from '../_auditoria.js';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');

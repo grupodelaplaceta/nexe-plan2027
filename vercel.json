@@ -3,7 +3,11 @@
   "rewrites": [
     {
       "source": "/auth/callback",
-      "destination": "/api/placetaid-callback"
+      "destination": "/api/router?__ruta=placetaid-callback"
+    },
+    {
+      "source": "/api/:ruta",
+      "destination": "/api/router?__ruta=:ruta"
     },
     {
       "source": "/",

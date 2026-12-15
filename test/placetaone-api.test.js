@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import handler from '../api/placetaone.js';
+import handler from '../api/_rutas/placetaone.js';
 import { firmarVistoBueno } from '../api/_placetaone.js';
 
 const SECRET = 'test-session-secret-that-is-long-enough';

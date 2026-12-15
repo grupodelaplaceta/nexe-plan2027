@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import records from '../api/nexe-records.js';
+import records from '../api/_rutas/nexe-records.js';
 
 const SECRET = 'test-session-secret-that-is-long-enough';
 const ASPIRANTE = { id: 'uuid-ana', dip: '12345678Z', nombre: 'Ana', rol: 'aspirante', activo: true };

@@ -1,5 +1,5 @@
-import { requireUser, requireSameOrigin, sendAuthError, serverSupabase } from './_supabase.js';
-import { isDip } from './_security.js';
+import { requireUser, requireSameOrigin, sendAuthError, serverSupabase } from '../_supabase.js';
+import { isDip } from '../_security.js';
 
 // Verificación del DIP frente al registro oficial (RSP). Solo para la persona
 // con sesión, solo para su propio DIP y sin devolver detalles del proveedor.

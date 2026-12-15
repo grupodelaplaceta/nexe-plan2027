@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { placetaidMissing, placetaidOrigin, redirectUri, sendCallbackMessage } from './_placetaid.js';
+import { placetaidMissing, placetaidOrigin, redirectUri, sendCallbackMessage } from '../_placetaid.js';
 
 // Inicia el acceso con PlacetaID. Solo redirige si la integración está completa:
 // así no se envía a la persona a PlacetaID para que la vuelta falle después.

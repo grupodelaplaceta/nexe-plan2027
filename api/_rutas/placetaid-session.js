@@ -1,6 +1,6 @@
-import { requireUser, sendAuthError, isSchemaMissing } from './_supabase.js';
-import { capacidadesFor } from './_permissions.js';
-import { primaryRole } from './_roles.js';
+import { requireUser, sendAuthError, isSchemaMissing } from '../_supabase.js';
+import { capacidadesFor } from '../_permissions.js';
+import { primaryRole } from '../_roles.js';
 
 // Devuelve la persona de la sesión, sus roles y sus capacidades de interfaz.
 // Los roles se calculan en el servidor (aspirante + plazas + presidencia por DIP).

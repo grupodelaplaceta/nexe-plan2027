@@ -1,10 +1,10 @@
 // Diagnóstico de la instalación de Nexe.
 //   GET /api/estado → qué servicios están listos (público, sin valores ni nombres de variables)
 // Con sesión de administración o presidencia añade las variables y tablas pendientes.
-import { requireUser, serverSupabase, isSchemaMissing } from './_supabase.js';
-import { isAdminRole, rolesOf } from './_roles.js';
-import { clientIp, rateLimit } from './_security.js';
-import { configuracion, resumen } from './_estado.js';
+import { requireUser, serverSupabase, isSchemaMissing } from '../_supabase.js';
+import { isAdminRole, rolesOf } from '../_roles.js';
+import { clientIp, rateLimit } from '../_security.js';
+import { configuracion, resumen } from '../_estado.js';
 
 const TABLAS = ['nexe_profiles', 'nexe_documents', 'nexe_audit_log'];
 

@@ -20,7 +20,7 @@ test('ninguna página tiene scripts en línea y la CSP solo permite los propios'
 });
 
 test('las páginas que genera el servidor tampoco tienen scripts en línea', async () => {
-  const callbackSource = read('api/placetaid-callback.js');
+  const callbackSource = read('api/_rutas/placetaid-callback.js');
   assert.equal(/<script>/.test(callbackSource), false, 'la página de alta debe cargar /registro.js');
   assert.match(callbackSource, /<script src="\/registro\.js"><\/script>/);
   const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; }, send(b) { this.body = b; return this; } };

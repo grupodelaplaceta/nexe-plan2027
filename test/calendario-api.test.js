@@ -62,7 +62,7 @@ mock.module('../api/_supabase.js', {
     sendAuthError: () => false,
   },
 });
-const { default: handler } = await import('../api/calendario.js');
+const { default: handler } = await import('../api/_rutas/calendario.js');
 
 function res() {
   return {

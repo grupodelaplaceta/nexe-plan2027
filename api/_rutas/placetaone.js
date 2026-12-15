@@ -7,15 +7,15 @@
 //   GET  /api/placetaone?estado=juridico   → estado del visto bueno (administración y responsable)
 //   POST /api/placetaone {action:'visto-bueno', aprobar, confirmDip}
 //        → solo la persona de PLACETAONE_DIP da o retira el visto bueno jurídico.
-import { requireUser, requireSameOrigin, sendAuthError } from './_supabase.js';
-import { maskDip } from './_convenio.js';
-import { isAdminRole, rolesOf } from './_roles.js';
+import { requireUser, requireSameOrigin, sendAuthError } from '../_supabase.js';
+import { maskDip } from '../_convenio.js';
+import { isAdminRole, rolesOf } from '../_roles.js';
 import {
   PERIODO, placetaoneConfig, placetaoneMissing, conceptosUrl, conceptosVisibles,
   totalesPorPersona, tareaPeticion, referenciaTarea,
   JURIDICO_PATH, JURIDICO_ID, firmarVistoBueno, vistoBuenoValido,
-} from './_placetaone.js';
-import { isDip, normalizeDip, usableSecret } from './_security.js';
+} from '../_placetaone.js';
+import { isDip, normalizeDip, usableSecret } from '../_security.js';
 
 const signingSecret = () => process.env.NEXE_SIGNING_SECRET || process.env.NEXE_SESSION_SECRET || '';
 
