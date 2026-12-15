@@ -37,7 +37,7 @@ window.initGestor=function(db,user){
 const $=s=>document.querySelector(s);
 const S={orgs:[],projects:[],tasks:[],task_comments:[],incidents:[],categories:[],members:[],assignments:[],acceptances:[],settings:[]};
 const R={};let gateOn=false;
-let meId=null,isAdmin=false,admin=false,mode='admin',tab=null,selOrg=null,selProj=null,names={},taskQuery='',taskStatus='all',taskFormOpen=false;
+let meId=null,isAdmin=false,admin=false,mode='admin',tab=null,selOrg=null,selProj=null,names={},taskQuery='',taskStatus='all',taskFormOpen=false,taskLayout=(()=>{try{return localStorage.getItem('nexe.taskLayout')||'list'}catch{return 'list'}})();
 const ST={todo:'Disponible',doing:'En curso',review:'Pendiente de revisión',approved:'Aprobada',open:'Abierta',resolved:'Resuelta'};
 const month=()=>new Date().toISOString().slice(0,7);
 $('#mon').value=month();
@@ -53,6 +53,8 @@ document.addEventListener('click',e=>{
   const tb=e.target.closest('[data-tab]');
   if(tb){tab=tb.dataset.tab;render();return}
   if(e.target.closest('#menuBtn')){const a=$('aside');a.classList.toggle('open');$('#menuBtn').setAttribute('aria-expanded',a.classList.contains('open'));return}
+  const layoutBtn=e.target.closest('[data-task-layout]');
+  if(layoutBtn){taskLayout=layoutBtn.dataset.taskLayout;try{localStorage.setItem('nexe.taskLayout',taskLayout)}catch{}render();return}
   const taskFilter=e.target.closest('[data-task-status]');
   if(taskFilter){taskStatus=taskFilter.dataset.taskStatus;render();return}
   const nd=e.target.closest('[data-org],[data-all],[data-org-all]');
@@ -94,6 +96,12 @@ $('#mon').addEventListener('change',render);
 document.addEventListener('change',e=>{const c=e.target.closest('[data-asg]');if(c&&db){const id=c.dataset.asg,cur=new Set(asg(id));c.checked?cur.add(c.value):cur.delete(c.value);w(()=>db.doc('assignments/'+id).set({projectIds:[...cur]}),'Asignación guardada · esa persona deberá aceptar de nuevo');return}
   const i=e.target.closest('[data-cat]');if(i&&db)w(()=>db.doc('categories/'+i.dataset.cat).update({reward:Math.max(0,parseInt(i.value)||0)}),'Importe actualizado · todos deberán aceptar de nuevo')});
 document.addEventListener('input',e=>{if(e.target.id==='taskSearch'){taskQuery=e.target.value.trim().toLocaleLowerCase('es');applyTaskSearch()}});
+// Atajos: Intro en el título crea la tarea; «/» lleva al buscador.
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.id==='tTitle'){e.preventDefault();document.querySelector('[data-act="addTask"]')?.click();return}
+  if(e.key==='Enter'&&e.target.matches?.('[data-comment-input]')){e.preventDefault();document.querySelector(`[data-act="addComment"][data-id="${e.target.dataset.commentInput}"]`)?.click();return}
+  if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){const sr=$('#taskSearch');if(sr&&sr.offsetParent){e.preventDefault();sr.focus()}}
+});
 
 function opts(el,list,ph){const v=el.value;el.innerHTML=list.map(([id,t])=>`<option value="${esc(id)}">${esc(t)}</option>`).join('')||`<option value="">${ph}</option>`;if(list.some(x=>x[0]===v))el.value=v}
 
@@ -150,6 +158,7 @@ const vOrgs=()=>S.orgs.filter(o=>admin||vProjects().some(p=>p.orgId===o.id));
 const inScope=pid=>{const p=proj(pid);return selProj?pid===selProj:selOrg?p?.orgId===selOrg:true};
 async function rProfile(){const p=await user.profiles([meId]).catch(()=>({}));const v=p[meId]||{};$('#profile').innerHTML=`<div class="panel"><h2>Perfil del candidato</h2><p class="meta">Los datos personales se consultan desde PlacetaID v27 y no se editan ni duplican en Nexe.</p><div class="row"><b>Nombre</b><span>${esc(v.name||v.nombre||names[meId]||'No disponible')}</span></div><div class="row"><b>DIP</b><span>${esc(v.dip||'Verificado por PlacetaID v27')}</span></div><div class="row"><b>Identidad</b><span class="st approved">Sesión PlacetaID v27</span></div></div>`}
 
+const ago=iso=>{const t=Date.parse(iso||'');if(!t)return '';const d=Math.floor((Date.now()-t)/86400000);return d<=0?'hoy':d===1?'ayer':d<30?`hace ${d} días`:new Date(t).toLocaleDateString('es-ES',{day:'numeric',month:'short'})};
 function card(t){
   const mine=t.assignee===meId;let b='';
   const comments=S.task_comments.filter(c=>c.taskId===t.id).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
@@ -161,10 +170,10 @@ function card(t){
     if(p1.tarea)b+=`<span class="chip c-ok" title="Referencia ${esc(p1.referencia||'')}">Complemento en PlacetaOne</span>`;
     else if(admin)b+=`<button class="btn sm sec" data-act="p1reg" data-id="${t.id}">${p1.error?'Reintentar registro en PlacetaOne':'Registrar complemento en PlacetaOne'}</button>${p1.error?'<span class="chip c-bad">No registrado</span>':''}`;
   }
-  if(admin)b+=`<button class="btn bad" data-act="delTask" data-id="${t.id}" aria-label="Eliminar tarea">Eliminar</button>`;
+  if(admin)b+=`<button class="btn sm ghost danger-text" data-act="delTask" data-id="${t.id}" aria-label="Eliminar tarea ${esc(t.title)}" title="Eliminar tarea">Eliminar</button>`;
   const searchText=[t.title,t.category,label(t),t.assignee?nm(t.assignee):'',ST[t.status]].join(' ').toLocaleLowerCase('es');
   return `<article class="task" data-task-search="${esc(searchText)}"><div class="coin" aria-label="${t.reward||0} Placetas"><span>${t.reward||0}<small>Placetas</small></span></div>
-  <div><h3>${esc(t.title)}</h3><div class="meta"><span class="st ${t.status}">${ST[t.status]}</span>${t.category?esc(t.category)+' · ':''}${label(t)}${t.assignee?' · '+esc(nm(t.assignee)):''}</div><details class="task-comments" data-key="tc:${esc(t.id)}"><summary>Comentarios (${comments.length})</summary>${comments.map(c=>`<div class="meta comment"><b>${esc(nm(c.authorId))}</b> · ${esc(String(c.createdAt||'').replace('T',' ').slice(0,16))}<br>${esc(c.body)}</div>`).join('')||'<div class="meta">Aún no hay comentarios.</div>'}<div class="comment-box"><input type="text" data-comment-input="${esc(t.id)}" placeholder="Escribe al equipo…" maxlength="2000" aria-label="Comentario de la tarea"><button class="btn sm" data-act="addComment" data-id="${esc(t.id)}">Comentar</button></div></details></div>
+  <div><h3>${esc(t.title)}</h3><div class="meta"><span class="st ${t.status}">${ST[t.status]}</span>${t.category?esc(t.category)+' · ':''}${label(t)}${t.assignee?' · '+esc(nm(t.assignee)):''}${t.createdAt?` · <span title="${esc(t.createdAt)}">${esc(ago(t.createdAt))}</span>`:''}</div><details class="task-comments" data-key="tc:${esc(t.id)}"><summary>Comentarios (${comments.length})</summary>${comments.map(c=>`<div class="meta comment"><b>${esc(nm(c.authorId))}</b> · ${esc(String(c.createdAt||'').replace('T',' ').slice(0,16))}<br>${esc(c.body)}</div>`).join('')||'<div class="meta">Aún no hay comentarios.</div>'}<div class="comment-box"><input type="text" data-comment-input="${esc(t.id)}" placeholder="Escribe al equipo…" maxlength="2000" aria-label="Comentario de la tarea"><button class="btn sm" data-act="addComment" data-id="${esc(t.id)}">Comentar</button></div></details></div>
   <div class="act">${b}</div></article>`}
 function rTasks(){
   let ts=S.tasks.filter(t=>inScope(t.projectId));
@@ -187,7 +196,22 @@ function rTasks(){
   $('#taskFilters').innerHTML=statusFilters.map(([key,label])=>`<button class="task-filter ${taskStatus===key?'on':''}" data-task-status="${key}" aria-pressed="${taskStatus===key}">${label}<span>${counts[key]}</span></button>`).join('');
   $('#taskResults').dataset.total=String(visible.length);
   $('#taskResults').textContent=`${visible.length} ${visible.length===1?'tarea':'tareas'}`;
-  $('#tlist').innerHTML=pre+(visible.length?visible.map(card).join('')+'<div id="taskNoResults" class="empty" hidden>No hay tareas que coincidan con la búsqueda.</div>':`<div class="empty">${emptyMsg}</div>`);
+  const canBoard=admin||tab==='mine';
+  const layoutHtml=canBoard?`<div class="seg" role="group" aria-label="Vista de tareas"><button type="button" data-task-layout="list" aria-pressed="${taskLayout!=='board'}" class="${taskLayout!=='board'?'on':''}">Lista</button><button type="button" data-task-layout="board" aria-pressed="${taskLayout==='board'}" class="${taskLayout==='board'?'on':''}">Tablero</button></div>`:'';
+  const toolbar=$('.task-toolbar');let seg=$('#taskLayout');
+  if(toolbar&&!seg){seg=document.createElement('div');seg.id='taskLayout';toolbar.appendChild(seg)}
+  if(seg)seg.innerHTML=layoutHtml;
+  const board=canBoard&&taskLayout==='board';
+  $('#tlist').classList.toggle('board',board);
+  document.getElementById('gestor')?.classList.toggle('board-wide',board);
+  if(board){
+    const cols=[['todo','Disponibles'],['doing','En curso'],['review','En revisión'],['approved','Completadas']];
+    $('#tlist').innerHTML=pre+`<div class="board-cols">${cols.map(([k,l])=>{const items=ts.filter(t=>t.status===k);return `<section class="board-col" aria-label="${l}"><div class="board-head"><span class="st ${k}">${l}</span><span class="meta">${items.length}</span></div>${items.map(card).join('')||'<p class="meta board-empty">Nada por aquí.</p>'}</section>`}).join('')}</div><div id="taskNoResults" class="empty" hidden>No hay tareas que coincidan con la búsqueda.</div>`;
+    $('#taskFilters').hidden=true;
+  }else{
+    $('#taskFilters').hidden=false;
+    $('#tlist').innerHTML=pre+(visible.length?visible.map(card).join('')+'<div id="taskNoResults" class="empty" hidden>No hay tareas que coincidan con la búsqueda.</div>':`<div class="empty">${emptyMsg}</div>`);
+  }
   applyTaskSearch();
 }
 function rCats(){
@@ -554,7 +578,7 @@ function renderPayrollData(){
   if(payrollCache.error){
     const code=payrollErrorCode(payrollCache.error);
     const bankSays=payrollCache.error?.mensaje;
-    state.innerHTML=`<div class="notice bad" role="alert"><div><b>El Banco no ha devuelto las nóminas de ${esc(payrollMonthLabel(payrollCache.period))}</b>${bankSays?`<p>El Banco dice: «${esc(bankSays)}»</p>${/bad auth|authentication failed|MongoServerError|ECONNREFUSED|querySrv/i.test(bankSays)?'<p class="meta">Qué significa: el servidor del Banco no puede entrar en su propia base de datos (MongoDB). La clave de Nexe está bien; hay que revisar en el proyecto del Banco en Vercel la variable de conexión a MongoDB (usuario y contraseña de MONGODB_URI o similar) y redesplegar el Banco.</p>':''}`:`<p>${esc(payrollError(payrollCache.error))}</p>`}${code?`<p class="meta">Detalle técnico: ${esc(code)}</p>`:''}</div><button class="btn sec" type="button" data-act="payroll-refresh">Reintentar</button></div>`;
+    state.innerHTML=`<div class="notice bad" role="alert"><div><b>El Banco no ha devuelto las nóminas de ${esc(payrollMonthLabel(payrollCache.period))}</b>${bankSays?`<p>El Banco dice: «${esc(bankSays)}»</p>${/bad auth|authentication failed|MongoServerError|ECONNREFUSED|querySrv/i.test(bankSays)?'<p class="meta">Qué significa: el Banco sí acepta la clave de Nexe (si no, diría invalid_crm_key), pero el propio servidor del Banco no consigue autenticarse contra un servicio que usa por detrás: su base de datos u otro servicio con usuario y contraseña. Hay que revisar las credenciales del proyecto del Banco en Vercel y sus registros (Logs) en el momento de la consulta.</p>':''}`:`<p>${esc(payrollError(payrollCache.error))}</p>`}${code?`<p class="meta">Detalle técnico: ${esc(code)}</p>`:''}</div><button class="btn sec" type="button" data-act="payroll-refresh">Reintentar</button></div>`;
     return;
   }
   const data=payrollCache.data;
@@ -1052,7 +1076,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden
 
 /* ---- Calendario institucional 2027 y días individuales ---- */
 const CAL_ANO='2027';
-let calData=null,calLoadedAt=0;
+let calData=null,calLoadedAt=0,calMes='',calSel='';
 const CAL_MSG={
   antelacion_insuficiente:'Solicita con al menos siete días naturales de antelación.',
   es_festivo:'Ese día ya es festivo institucional.',
@@ -1130,20 +1154,50 @@ function renderCalendario(box){
         <button class="btn bad sm" type="button" data-cal-act="rechazar" data-id="${esc(p.id)}">Rechazar</button></div>
       </div></li>`).join(''):'<li class="meta">No hay solicitudes pendientes de revisar.</li>'):'';
 
+  // Cuadrícula del mes: un clic en un día muestra qué hay y qué se puede hacer.
+  const hoy=d.hoy;
+  if(!calMes)calMes=(hoy.slice(0,4)===CAL_ANO?hoy:`${CAL_ANO}-01-01`).slice(0,7);
+  const fest=new Map(d.festivos.map(f=>[f.fecha,f.nombre]));
+  const misPorDia=new Map(d.misDescansos.filter(x=>x.estado!=='cancelada').map(x=>[x.fecha,x]));
+  const actsPorDia=new Map();d.actividades.forEach(a=>{if(!actsPorDia.has(a.fecha))actsPorDia.set(a.fecha,[]);actsPorDia.get(a.fecha).push(a)});
+  const [y,mm]=calMes.split('-').map(Number);
+  const first=new Date(Date.UTC(y,mm-1,1)),dias=new Date(Date.UTC(y,mm,0)).getUTCDate();
+  const offset=(first.getUTCDay()+6)%7;
+  const titulo=first.toLocaleDateString('es-ES',{month:'long',year:'numeric',timeZone:'UTC'});
+  const celdas=[];
+  for(let i=0;i<offset;i++)celdas.push('<div class="cal-cell empty-cell" aria-hidden="true"></div>');
+  for(let n=1;n<=dias;n++){
+    const iso=`${calMes}-${String(n).padStart(2,'0')}`;
+    const wd=(offset+n-1)%7,f=fest.get(iso),mi=misPorDia.get(iso),acts=actsPorDia.get(iso)||[];
+    const cls=['cal-cell',iso===hoy?'today':'',iso===calSel?'sel':'',iso<hoy?'past':'',wd>4?'weekend':'',f?'festivo':'',mi?'rest-'+mi.estado:''].filter(Boolean).join(' ');
+    const marks=(f?`<span class="mk fest" title="${esc(f)}">${esc(f)}</span>`:'')+(mi?`<span class="mk rest ${esc(mi.estado)}">Descanso</span>`:'')+acts.map(a=>`<span class="mk act${a.aceptada?' on':''}" title="${esc(a.titulo)}">${esc(a.titulo)}</span>`).join('');
+    const label=`${calFecha(iso)}${f?', festivo: '+f:''}${mi?', descanso '+mi.estado:''}${acts.length?`, ${acts.length} actividad${acts.length>1?'es':''}`:''}`;
+    celdas.push(`<button type="button" class="${cls}" data-cal-day="${iso}" aria-pressed="${iso===calSel}" aria-label="${esc(label)}"><span class="dn">${n}</span><span class="marks">${marks}</span></button>`);
+  }
+  let panel='<p class="meta">Pulsa un día para ver qué hay y pedir descanso o apuntarte a una actividad.</p>';
+  if(calSel){
+    const f=fest.get(calSel),mi=misPorDia.get(calSel),acts=actsPorDia.get(calSel)||[];
+    let accion='';
+    if(mi)accion=`<div class="cal-act">${estadoChip[mi.estado]||''}<span class="meta">Ya pediste este día${mi.motivo?': '+esc(mi.motivo):''}.</span>${mi.estado==='pendiente'?`<button class="btn sec sm" type="button" data-cal-act="cancelar" data-id="${esc(mi.id)}">Cancelar solicitud</button>`:''}</div>`;
+    else if(f)accion=`<p class="meta">Es festivo institucional (${esc(f)}): no hace falta pedirlo.</p>`;
+    else if(calSel<minFecha)accion=`<p class="meta">${calSel<hoy?'Este día ya ha pasado.':`Los descansos se piden con ${d.antelacionDias} días de antelación: el primer día disponible es el ${esc(calFecha(minFecha))}.`}</p>`;
+    else if(d.descansos.disponibles<=0)accion='<p class="meta">No te quedan días individuales disponibles este año.</p>';
+    else accion=`<input type="hidden" id="cal-fecha" value="${esc(calSel)}"><button class="btn ok" type="button" data-cal-act="solicitar">Pedir este día de descanso</button><p class="meta">Te quedarán ${d.descansos.disponibles-1} de ${d.descansos.total}.</p>`;
+    const actHtml=acts.map(a=>`<div class="cal-card"><div class="cal-card-head"><b>${esc(a.titulo)}</b>${a.aceptada?'<span class="chip c-ok">Apuntado/a</span>':''}</div>${a.descripcion?`<p class="meta">${esc(a.descripcion)}</p>`:''}<div class="cal-act">${typeof a.inscritas==='number'?`<span class="chip c-mut">${a.inscritas} inscritas</span>`:''}${a.pasada?'<span class="chip c-mut">Finalizada</span>':a.aceptada?`<button class="btn sec sm" type="button" data-cal-act="renunciar" data-id="${esc(a.id)}">Renunciar</button>`:`<button class="btn ok sm" type="button" data-cal-act="aceptar" data-id="${esc(a.id)}">Apuntarme</button>`}</div></div>`).join('');
+    panel=`<h3 class="cal-day-title">${esc(calFecha(calSel))}</h3>${accion}${actHtml?`<h4>Actividades de este día</h4>${actHtml}`:''}`;
+  }
+  const prevOk=calMes>`${CAL_ANO}-01`,nextOk=calMes<`${CAL_ANO}-12`;
   box.innerHTML=`
-    <section class="cal-hero" aria-label="Días individuales">
-      <div class="cal-hero-num"><b>${d.descansos.disponibles}</b><span>de ${d.descansos.total} días disponibles</span></div>
-      <div class="chips"><span class="chip c-wait">${d.descansos.pendientes} pendientes</span><span class="chip c-ok">${d.descansos.aprobados} aprobados</span></div>
-    </section>
-
-    <article class="panel" aria-labelledby="cal-sol">
-      <h2 id="cal-sol">Solicitar un día individual</h2>
-      <p class="meta">Con al menos ${d.antelacionDias} días naturales de antelación. Los festivos institucionales no cuentan.</p>
-      <div class="row cal-form">
-        <input type="date" id="cal-fecha" min="${esc(minFecha)}" max="${CAL_ANO}-12-31" aria-label="Fecha del día individual">
-        <button class="btn" type="button" data-cal-act="solicitar">Solicitar día</button>
-      </div>
-    </article>
+    <div class="page-head"><div><h2>Calendario ${CAL_ANO}</h2><p class="meta">Tus días de descanso, actividades y festivos. Los descansos se piden con ${d.antelacionDias} días de antelación.</p></div>
+      <div class="stats mini"><div class="stat accent"><span>Disponibles</span><b>${d.descansos.disponibles}<small> / ${d.descansos.total}</small></b></div><div class="stat"><span>Pendientes</span><b>${d.descansos.pendientes}</b></div><div class="stat"><span>Aprobados</span><b>${d.descansos.aprobados}</b></div></div></div>
+    <div class="cal-layout">
+      <section class="block cal-month" aria-label="Mes">
+        <div class="cal-nav"><button class="btn sm ghost" type="button" data-cal-nav="-1" ${prevOk?'':'disabled'} aria-label="Mes anterior">‹</button><h3>${esc(titulo.charAt(0).toUpperCase()+titulo.slice(1))}</h3><button class="btn sm ghost" type="button" data-cal-nav="1" ${nextOk?'':'disabled'} aria-label="Mes siguiente">›</button><button class="btn sm sec" type="button" data-cal-nav="0">Hoy</button></div>
+        <div class="cal-grid" role="grid">${['L','M','X','J','V','S','D'].map(x=>`<div class="cal-wd" aria-hidden="true">${x}</div>`).join('')}${celdas.join('')}</div>
+        <div class="cal-legend"><span><i class="lg fest"></i>Festivo</span><span><i class="lg act"></i>Actividad</span><span><i class="lg rest"></i>Mi descanso</span><span><i class="lg today"></i>Hoy</span></div>
+      </section>
+      <aside class="block cal-side" aria-live="polite">${panel}</aside>
+    </div>
 
     <article class="panel"><h2>Mis solicitudes</h2><ul class="cal-list">${mis}</ul></article>
 
@@ -1155,7 +1209,7 @@ function renderCalendario(box){
     ${d.administra?`<article class="panel"><h2>Revisión de solicitudes</h2><ul class="cal-list">${pend}</ul></article>
     <details class="panel"><summary><b>Publicar una actividad</b></summary>
       <div class="f" style="margin-top:10px"><label for="cal-act-titulo">Título</label><input id="cal-act-titulo" type="text" maxlength="120"></div>
-      <div class="f"><label for="cal-act-fecha">Fecha</label><input id="cal-act-fecha" type="date" min="${CAL_ANO}-01-01" max="${CAL_ANO}-12-31"></div>
+      <div class="f"><label for="cal-act-fecha">Fecha</label><input id="cal-act-fecha" type="date" min="${CAL_ANO}-01-01" max="${CAL_ANO}-12-31" value="${esc(calSel&&calSel>=hoy?calSel:'')}"></div>
       <div class="f"><label for="cal-act-desc">Descripción</label><textarea id="cal-act-desc" rows="3" maxlength="1000"></textarea></div>
       <button class="btn" type="button" data-cal-act="publicar">Publicar actividad</button>
     </details>`:''}
@@ -1164,6 +1218,17 @@ function renderCalendario(box){
       <ul class="cal-list cal-festivos">${d.festivos.map(f=>`<li class="cal-row"><span>${esc(calFecha(f.fecha))}</span><span class="meta">${esc(f.nombre)}</span></li>`).join('')}</ul>
     </details>`;
 }
+document.addEventListener('click',e=>{
+  const day=e.target.closest('[data-cal-day]');
+  const nav=e.target.closest('[data-cal-nav]');
+  if(!day&&!nav)return;
+  const box=document.getElementById('calendario-view');if(!box||!calData)return;
+  if(day){calSel=calSel===day.dataset.calDay?'':day.dataset.calDay;renderCalendario(box);box.querySelector(`[data-cal-day="${calSel}"]`)?.focus({preventScroll:true});return}
+  const step=Number(nav.dataset.calNav);
+  if(step===0){const h=calData.hoy;calMes=(h.slice(0,4)===CAL_ANO?h:`${CAL_ANO}-01-01`).slice(0,7)}
+  else{const [yy,mo]=calMes.split('-').map(Number);const nd=new Date(Date.UTC(yy,mo-1+step,1));const v=nd.toISOString().slice(0,7);if(v.startsWith(CAL_ANO))calMes=v}
+  renderCalendario(box);
+});
 
 async function calPost(body){
   const r=await fetch('/api/calendario',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)});

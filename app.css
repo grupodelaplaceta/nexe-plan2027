@@ -602,3 +602,106 @@ th.num{text-align:right}
 .notice.bad b{color:var(--ink)}
 .notice.warn-soft b{color:var(--ink)}
 .notice p{color:var(--ink-soft)}
+
+/* ---------- Tareas: vista lista/tablero ---------- */
+.task-toolbar{grid-template-columns:minmax(200px,1fr) auto auto}
+.seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--mut);font:inherit;font-size:13px;font-weight:650;padding:6px 12px;border-radius:7px;cursor:pointer;min-height:32px}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.btn.danger-text{color:var(--red)}
+.btn.danger-text:hover{background:var(--red-soft)}
+.task{border-radius:14px}
+.task .act{align-items:center}
+#tlist.board{overflow-x:auto;padding-bottom:6px}
+.board-cols{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:12px;align-items:start;min-width:min(100%,1000px)}
+.board-col{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius);padding:10px;min-width:0}
+.board-col>.board-head{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 10px}
+.board-col .task{grid-template-columns:auto minmax(0,1fr);gap:10px;padding:12px;margin-bottom:8px;box-shadow:none}
+.board-col .task .act{grid-column:1/-1;justify-content:flex-start}
+.board-col .task h3{font-size:14px}
+.board-col .coin{width:40px;height:40px;font-size:14px}
+.board-col .coin small{font-size:7px}
+.board-empty{padding:10px 4px;margin:0}
+@media (max-width:759px){
+  .task-toolbar{grid-template-columns:1fr}
+  .board-cols{grid-template-columns:repeat(4,minmax(250px,82vw));min-width:0}
+  #tlist.board{scroll-snap-type:x mandatory;margin:0 -14px;padding:0 14px 6px}
+  .board-col{scroll-snap-align:start}
+}
+
+/* ---------- Calendario mensual ---------- */
+.page-head .stats.mini{grid-template-columns:repeat(3,auto);margin:0;gap:8px}
+.stats.mini .stat{padding:10px 14px;gap:2px}
+.stats.mini .stat b{font-size:20px}
+.stats.mini .stat b small{font-size:13px;opacity:.7;font-weight:600}
+.cal-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start;margin-bottom:16px}
+.cal-layout>.block{margin:0}
+.cal-side{position:sticky;top:20px}
+.cal-day-title{margin-top:0;text-transform:capitalize}
+.cal-side .btn.ok{width:100%;margin:6px 0}
+.cal-side .cal-card{margin-top:8px}
+.cal-nav{display:flex;align-items:center;gap:6px;margin-bottom:12px}
+.cal-nav h3{margin:0 auto 0 4px;font-size:18px;order:-1;flex:1}
+.cal-nav .btn.ghost{font-size:20px;width:36px;padding:0}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal-wd{font-size:12px;font-weight:700;color:var(--mut);text-align:center;padding:4px 0}
+.cal-cell{position:relative;min-height:86px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:6px;text-align:left;
+  font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0;transition:border-color .12s,box-shadow .12s,background .12s}
+.cal-cell:hover{border-color:var(--ink-soft)}
+.cal-cell.empty-cell{background:transparent;border-color:transparent;cursor:default}
+.cal-cell.weekend{background:var(--surface-2)}
+.cal-cell.past{opacity:.55}
+.cal-cell .dn{font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;width:26px;height:26px;display:grid;place-items:center;border-radius:50%}
+.cal-cell.today .dn{background:var(--brand);color:#fff}
+.cal-cell.sel{border-color:var(--coin);box-shadow:0 0 0 2px var(--coin)}
+.cal-cell.festivo{background:var(--blue-soft)}
+.cal-cell.rest-aprobada{background:var(--ok-soft)}
+.cal-cell.rest-pendiente{background:var(--warn-soft)}
+.cal-cell .marks{display:grid;gap:2px;min-width:0}
+.mk{display:block;font-size:11px;font-weight:650;line-height:1.35;padding:1px 6px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk.fest{background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}
+.mk.act{background:var(--coin-soft);color:var(--coinink)}
+.mk.act.on{background:var(--coin);color:var(--coinink)}
+.mk.rest{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.mk.rest.pendiente{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.mk.rest.rechazada{background:var(--red-soft);color:var(--red)}
+.cal-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--mut)}
+.cal-legend span{display:inline-flex;align-items:center;gap:6px}
+.lg{width:12px;height:12px;border-radius:4px;display:inline-block}
+.lg.fest{background:var(--blue-soft);border:1px solid var(--blue)}
+.lg.act{background:var(--coin)}
+.lg.rest{background:var(--ok-soft);border:1px solid var(--ok)}
+.lg.today{background:var(--brand);border-radius:50%}
+@media (max-width:1023px){
+  .cal-layout{grid-template-columns:1fr}
+  .cal-side{position:static}
+}
+@media (max-width:759px){
+  .page-head .stats.mini{grid-template-columns:repeat(3,1fr);width:100%}
+  .cal-grid{gap:2px}
+  .cal-cell{min-height:48px;padding:3px;border-radius:8px;align-items:center}
+  .cal-cell .dn{width:24px;height:24px;font-size:12px}
+  .cal-cell .marks{display:flex;gap:2px;justify-content:center}
+  .mk{width:6px;height:6px;padding:0;border-radius:50%;font-size:0}
+  .mk.fest{background:var(--blue)}.mk.act{background:var(--coin)}.mk.rest{background:var(--ok)}.mk.rest.pendiente{background:var(--warn)}
+  .cal-month{padding:12px}
+}
+/* Ajustes: el panel lateral del calendario es un <aside> y no debe heredar el estilo oscuro del gestor */
+aside.cal-side{display:block;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;gap:0;box-shadow:var(--shadow)}
+.cal-day-title{text-transform:none}
+.cal-day-title::first-letter{text-transform:uppercase}
+.panel h2,.block h2{font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-weight:800;font-size:18px;letter-spacing:-.02em}
+/* Tablero: tarjetas compactas en columna */
+.board-cols{grid-template-columns:repeat(4,minmax(220px,1fr))}
+.board-col .task{display:flex;flex-direction:column;align-items:stretch;position:relative;gap:6px}
+.board-col .task>div:not(.coin){padding-right:42px}
+.board-col .task>.act{padding-right:0}
+.board-col .coin{position:absolute;top:10px;right:10px;width:34px;height:34px;font-size:13px}
+.board-col .coin small{display:none}
+.board-col .btn{min-height:32px;padding:4px 10px;font-size:12.5px;border-radius:8px}
+.board-col .task-comments{margin-top:4px}
+#s-tasks.boardmode{min-width:0}
+@media (min-width:1024px){
+  #gestor.board-wide .app{grid-template-columns:minmax(0,1fr)}
+  #gestor.board-wide aside{display:none}
+}
