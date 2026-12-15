@@ -186,8 +186,9 @@ navegador.
 
 Variables: `PLACETAONE_API_KEY` (se envía en la cabecera `X-API-Key`), `PLACETAONE_URL` (opcional,
 por defecto `https://one.laplaceta.org`),
-`PLACETAONE_EMPRESA_ID` (UUID de la empresa), `PLACETAONE_CIP` y `PLACETAONE_UNIDAD` (UUID por defecto). Un proyecto
-puede tener su propia unidad en el campo `placetaoneUnidad`. Para registrar complementos hace falta
+`PLACETAONE_EMPRESA_ID` (UUID de la empresa), `PLACETAONE_CIP` y, opcional, `PLACETAONE_UNIDAD` (UUID;
+si no se configura, la petición se envía sin unidad). Un proyecto puede tener su propia unidad en el
+campo `placetaoneUnidad`. Para registrar complementos hace falta
 además `PLACETAONE_DIP` (ver abajo). `/api/estado` indica si falta algo.
 
 ### Visto bueno jurídico (artículo 29)

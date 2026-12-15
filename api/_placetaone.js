@@ -98,15 +98,18 @@ export function tareaPeticion({ taskId, task, project, config }) {
   if (!isDip(dip)) return { error: 'task_without_assignee' };
   const importe = Number(task.reward);
   if (!Number.isFinite(importe) || importe <= 0) return { error: 'task_without_amount' };
+  // La unidad es opcional: PlacetaOne no la muestra en ningún sitio. Si se configura
+  // (por proyecto o en PLACETAONE_UNIDAD) debe ser un UUID; si no, se omite y, si
+  // PlacetaOne la exigiera, respondería 422 con su motivo, que Nexe muestra en la tarea.
   const unidad = String(project?.placetaoneUnidad || config.unidad || '').trim();
-  if (!UUID.test(unidad)) return { error: 'unidad_not_configured' };
+  if (unidad && !UUID.test(unidad)) return { error: 'unidad_invalid' };
   const concepto = String(task.title || '').trim().slice(0, 200);
   if (!concepto) return { error: 'task_without_title' };
   return {
     body: {
       cip: config.cip,
       dip,
-      unidad,
+      ...(unidad ? { unidad } : {}),
       concepto,
       importe: Math.round(importe * 100) / 100,
       referencia_externa: referenciaTarea(taskId),

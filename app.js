@@ -297,7 +297,7 @@ const P1_ERR={
   placetaone_not_found:'PlacetaOne no reconoce la empresa configurada.',
   placetaone_unprocessable:'PlacetaOne no ha aceptado la petición',
   placetaone_error:'PlacetaOne no ha podido completar la operación.',
-  unidad_not_configured:'Falta la unidad de PlacetaOne del proyecto (o PLACETAONE_UNIDAD).',
+  unidad_invalid:'La unidad de PlacetaOne configurada no es un UUID válido.',
   task_not_approved:'La tarea aún no está aprobada.',
   task_without_assignee:'La tarea no tiene una persona asignada con DIP válido.',
   task_without_amount:'La tarea no tiene importe.',

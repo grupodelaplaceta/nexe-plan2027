@@ -56,14 +56,21 @@ test('la petición de tarea sale de los datos del servidor y usa una referencia 
   assert.equal(tareaPeticion({ taskId: 'x', task, project: { placetaoneUnidad: otraUnidad }, config }).body.unidad, otraUnidad);
 });
 
-test('una tarea sin aprobar, sin persona, sin importe o sin unidad no genera complemento', () => {
+test('una tarea sin aprobar, sin persona o sin importe no genera complemento', () => {
   const config = placetaoneConfig(ENV);
   const base = { title: 'T', status: 'approved', assignee: '87654321X', reward: 10 };
   assert.equal(tareaPeticion({ taskId: 'x', task: null, config }).error, 'task_not_found');
   assert.equal(tareaPeticion({ taskId: 'x', task: { ...base, status: 'review' }, config }).error, 'task_not_approved');
   assert.equal(tareaPeticion({ taskId: 'x', task: { ...base, assignee: null }, config }).error, 'task_without_assignee');
   assert.equal(tareaPeticion({ taskId: 'x', task: { ...base, reward: 0 }, config }).error, 'task_without_amount');
-  assert.equal(tareaPeticion({ taskId: 'x', task: base, config: placetaoneConfig({ ...ENV, PLACETAONE_UNIDAD: '' }) }).error, 'unidad_not_configured');
+});
+
+test('la unidad es opcional: sin configurar no se envía; mal configurada se rechaza', () => {
+  const base = { title: 'T', status: 'approved', assignee: '87654321X', reward: 10 };
+  const sinUnidad = tareaPeticion({ taskId: 'x', task: base, config: placetaoneConfig({ ...ENV, PLACETAONE_UNIDAD: '' }) });
+  assert.equal(sinUnidad.error, undefined);
+  assert.equal('unidad' in sinUnidad.body, false);
+  assert.equal(tareaPeticion({ taskId: 'x', task: base, config: placetaoneConfig({ ...ENV, PLACETAONE_UNIDAD: 'no-es-uuid' }) }).error, 'unidad_invalid');
 });
 
 import { firmarVistoBueno, vistoBuenoValido } from '../api/_placetaone.js';
