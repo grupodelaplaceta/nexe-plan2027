@@ -2,6 +2,7 @@ import { isAdminRole, isPresidentRole, rolesOf } from '../_roles.js';
 import { requireUser } from '../_supabase.js';
 
 // BFF Vercel: las credenciales del Banco nunca llegan al navegador.
+const BANK_TIMEOUT_MS = 8_000;
 async function hasAwardedPlace(sb, user) {
   const { data, error } = await sb.from('nexe_documents')
     .select('payload')
@@ -117,13 +118,35 @@ export default async function handler(req, res) {
     response = await fetch(url, {
       method: req.method,
       headers: { 'content-type': 'application/json', 'x-crm-key': key },
-      body: req.method === 'POST' ? JSON.stringify(req.body || {}) : undefined
+      body: req.method === 'POST' ? JSON.stringify(req.body || {}) : undefined,
+      // Por debajo del límite de 10 s de Vercel Hobby: así Nexe responde con un error claro.
+      signal: AbortSignal.timeout(BANK_TIMEOUT_MS),
     });
   } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      console.error('[Nexe payroll] BANK_TIMEOUT');
+      return res.status(504).json({ error: 'bank_timeout' });
+    }
     console.error('[Nexe payroll] BANK_CONNECTION_FAILED', error?.cause?.code || error?.code || 'FETCH_FAILED');
     return res.status(502).json({ error: 'bank_unreachable' });
   }
   const text = await response.text();
-  if (!response.ok) console.error('[Nexe payroll] BANK_UPSTREAM_REJECTED', response.status);
-  return res.status(response.status).setHeader('content-type', response.headers.get('content-type') || 'application/json').send(text);
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+  if (response.ok) {
+    if (body === null) {
+      console.error('[Nexe payroll] BANK_INVALID_RESPONSE', response.status);
+      return res.status(502).json({ error: 'bank_invalid_response', status: response.status });
+    }
+    return res.status(response.status).json(body);
+  }
+  // Error del Banco: siempre JSON, con su código y su mensaje si los da.
+  const code = typeof body?.error === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(body.error) ? body.error : 'bank_error';
+  const message = [body?.mensaje, body?.message, body?.detail].find(v => typeof v === 'string' && v.trim());
+  console.error('[Nexe payroll] BANK_UPSTREAM_REJECTED', response.status, code);
+  return res.status(response.status).json({
+    error: code,
+    status: response.status,
+    ...(message ? { mensaje: message.trim().slice(0, 300) } : {}),
+  });
 }

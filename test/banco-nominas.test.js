@@ -171,8 +171,55 @@ test('payroll endpoint preserves upstream authentication errors for diagnosis', 
       query: { action: 'estado' },
     }, res);
     assert.equal(res.statusCode, 401);
-    assert.deepEqual(JSON.parse(res.body), { error: 'invalid_crm_key' });
+    assert.deepEqual(res.body, { error: 'invalid_crm_key', status: 401 });
   });
+});
+
+async function bankAnswer(bankResponse) {
+  let result;
+  await withEnvironment({
+    NEXE_SESSION_SECRET: sessionSecret,
+    SUPABASE_URL: 'https://supabase.example',
+    SUPABASE_SECRET_KEY: 'server-secret-test',
+    BANCO_CRM_KEY: 'private-crm-test-key',
+  }, async () => {
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input.href || input.url);
+      if (url.hostname === 'supabase.example') return supabaseProfile('presidencia')(input);
+      return bankResponse(init);
+    };
+    const res = responseMock();
+    await handler({ method: 'GET', headers: { cookie: signedCookie('12345678Z') }, query: { action: 'estado', periodo: '2026-12' } }, res);
+    result = res;
+  });
+  return result;
+}
+
+test('an HTML error page from the Bank becomes a JSON error with its HTTP status', async () => {
+  const res = await bankAnswer(() => new Response('<html>Internal Server Error</html>', { status: 500, headers: { 'content-type': 'text/html' } }));
+  assert.equal(res.statusCode, 500);
+  assert.deepEqual(res.body, { error: 'bank_error', status: 500 });
+});
+
+test('the Bank error message reaches the person, trimmed and without unsafe codes', async () => {
+  const res = await bankAnswer(() => Response.json({ error: 'contract lookup <failed>', message: '  No hay contrato activo  ' }, { status: 409 }));
+  assert.equal(res.statusCode, 409);
+  assert.deepEqual(res.body, { error: 'bank_error', status: 409, mensaje: 'No hay contrato activo' });
+});
+
+test('a Bank that does not answer in time gives bank_timeout, not a Vercel crash', async () => {
+  const res = await bankAnswer(init => {
+    assert.ok(init.signal instanceof AbortSignal, 'la petición al Banco lleva un tiempo límite');
+    return Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+  });
+  assert.equal(res.statusCode, 504);
+  assert.deepEqual(res.body, { error: 'bank_timeout' });
+});
+
+test('a successful answer that is not JSON is reported as an invalid Bank response', async () => {
+  const res = await bankAnswer(() => new Response('OK', { status: 200 }));
+  assert.equal(res.statusCode, 502);
+  assert.deepEqual(res.body, { error: 'bank_invalid_response', status: 200 });
 });
 
 test('administration can persist payroll configuration through the Bank API', async () => {

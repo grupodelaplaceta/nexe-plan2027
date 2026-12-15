@@ -330,15 +330,19 @@ async function loadConceptos(periodo){
   }catch(e){p1Cache.data=null;p1Cache.error=e.message}
   finally{p1Cache.loading=false;renderConceptos()}
 }
+function p1Hint(message){
+  if(/cuenta de empresa|entidad institucional/i.test(message||''))return '<p class="meta">Qué hacer: en PlacetaOne, abre la empresa configurada en Nexe (PLACETAONE_EMPRESA_ID) y asóciale su cuenta del Banco como <b>cuenta de empresa</b>. Tener una cuenta en el Banco no basta: tiene que estar vinculada a esa empresa.</p>';
+  if(/empresa no encontrada/i.test(message||''))return '<p class="meta">Qué hacer: revisa PLACETAONE_EMPRESA_ID en Vercel; debe ser el UUID de una empresa de tu entidad en PlacetaOne.</p>';
+  return '';
+}
 function renderConceptos(){
   const el=$('#p1Conceptos');if(!el)return;
   const d=p1Cache.data,lineas=d?.conceptos||[];
-  const head=`<h3>Conceptos del periodo · PlacetaOne</h3><p class="meta">Una línea por retribución y por complemento vigente. Solo lectura: consultar no emite ninguna nómina.${isAdmin?'':' Solo ves tus propias líneas.'}</p>
-    <div class="payroll-toolbar"><div class="f"><label for="p1-periodo">Periodo</label><input id="p1-periodo" type="month" value="${esc(p1Cache.periodo||payrollMonth())}"></div><button class="btn sec" type="button" data-p1-load>${p1Cache.loading?'Cargando…':'Consultar'}</button></div>`;
+  const head=`<div class="block-head"><h3>Conceptos en PlacetaOne</h3><span class="meta">${p1Cache.loading?'Consultando…':esc(payrollMonthLabel(p1Cache.periodo||payrollMonth()))}</span></div><p class="meta">Una línea por retribución y por complemento vigente. Solo lectura.${isAdmin?'':' Solo ves tus propias líneas.'}</p>`;
   let body='';
-  if(p1Cache.error)body=`<div class="warn">${esc(p1Cache.error)}</div>`;
-  else if(p1Cache.loading&&!d)body='<div class="empty">Consultando PlacetaOne…</div>';
-  else if(d&&!lineas.length)body=`<div class="empty">No hay conceptos para ${esc(d.periodo)}.</div>`;
+  if(p1Cache.error)body=`<div class="notice warn-soft" role="status"><div><b>PlacetaOne no ha devuelto los conceptos</b><p>${esc(p1Cache.error)}</p>${p1Hint(p1Cache.error)}</div><button class="btn sec sm" type="button" data-p1-load>Reintentar</button></div>`;
+  else if(p1Cache.loading&&!d)body='<div class="skeleton" aria-busy="true"><span></span><span></span></div>';
+  else if(d&&!lineas.length)body=`<div class="empty"><b>Sin conceptos</b>PlacetaOne no tiene líneas para ${esc(payrollMonthLabel(d.periodo))}.</div>`;
   else if(d){
     const filas=lineas.map(l=>`<tr>${isAdmin?`<td>••••${esc(l.persona.slice(-5))}</td>`:''}<td>${esc(l.concepto)}${l.codigo?` <span class="meta">${esc(l.codigo)}</span>`:''}</td><td><span class="chip ${l.tipo==='complemento'?'c-wait':'c-mut'}">${l.tipo==='complemento'?'Complemento':'Retribución'}</span></td><td class="num">${fmtImporte(l.importe)}</td></tr>`).join('');
     const totales=(d.totales||[]).map(t=>`<tr>${isAdmin?`<td>••••${esc(t.persona.slice(-5))}</td>`:''}<td class="num">${fmtImporte(t.retribuciones)}</td><td class="num">${fmtImporte(t.complementos)}</td><td class="num"><b>${fmtImporte(t.total)}</b></td></tr>`).join('');
@@ -347,7 +351,13 @@ function renderConceptos(){
   }
   el.innerHTML=head+body;
 }
-document.addEventListener('click',e=>{if(e.target.closest('[data-p1-load]')){const v=$('#p1-periodo')?.value;if(v)void loadConceptos(v)}});
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='periodForm')return;
+  e.preventDefault();
+  const v=$('#payroll-period')?.value;if(!v)return;
+  void loadPayroll(v,true);void loadConceptos(v);
+});
+document.addEventListener('click',e=>{if(e.target.closest('[data-p1-load]')){const v=$('#payroll-period')?.value||p1Cache.periodo||payrollMonth();void loadConceptos(v)}});
 // Visto bueno jurídico de los complementos (artículo 29). Lo ven administración y la
 // persona responsable (PLACETAONE_DIP); solo esta puede darlo o retirarlo.
 async function loadJuridico(){
@@ -404,7 +414,7 @@ document.addEventListener('click',e=>{
   const pdfButton=e.target.closest('[data-payroll-pdf]');
   if(pdfButton){void downloadPayrollPdf(Number(pdfButton.dataset.payrollPdf));return}
   const payrollPeriod=e.target.closest('[data-payroll-period]');
-  if(payrollPeriod){void loadPayroll(payrollPeriod.dataset.payrollPeriod,true);return}
+  if(payrollPeriod){const v=payrollPeriod.dataset.payrollPeriod;const input=$('#payroll-period');if(input)input.value=v;void loadPayroll(v,true);void loadConceptos(v);return}
   const a=e.target.closest('[data-act]');if(!a||!db)return;const act=a.dataset.act,id=a.dataset.id;
   if(act==='payroll-refresh'){void loadPayroll($('#payroll-period')?.value||'',true);return}
   if(act==='payroll-config-save'){void savePayrollConfig(a);return}
@@ -448,6 +458,9 @@ const pz=value=>`${new Intl.NumberFormat('es-ES',{maximumFractionDigits:2}).form
 const payrollAccountKey=contract=>`payroll-account-${String(contract.employeeDip||'').replace(/[^a-zA-Z0-9_-]/g,'')}-${String(contract.id||'').replace(/[^a-zA-Z0-9_-]/g,'')}`;
 const canSetPayrollIban=contract=>isAdmin||(contract.employeeDip===uid&&S.res.some(result=>result.estado==='plaza'));
 const payrollErrors={
+  bank_error:'El Banco ha devuelto un error al consultar las nóminas.',
+  bank_invalid_response:'El Banco ha respondido con un formato que Nexe no entiende.',
+  request_failed:'Nexe no ha podido completar la consulta de nóminas (el servidor no respondió con datos).',
   bank_not_configured:'Falta configurar la clave CRM del Banco en Vercel.',
   bank_url_invalid:'La URL del servicio de nóminas en Vercel no es válida.',
   bank_unreachable:'Nexe no puede conectar con la API del Banco. Revisa los logs de la función en Vercel.',
@@ -465,10 +478,25 @@ const payrollErrors={
   account_required:'Selecciona una cuenta destino.',
   unsupported_action:'La operación solicitada no está disponible.'
 };
-function payrollError(error){return payrollErrors[error?.message]||'No se pudieron cargar las nóminas. Inténtalo de nuevo manualmente.'}
+function payrollFail(response,result){return Object.assign(new Error(result?.error||'request_failed'),{status:result?.status||response?.status,mensaje:result?.mensaje})}
+function payrollError(error){
+  const known=payrollErrors[error?.message];
+  const base=known||'El Banco no ha podido devolver las nóminas.';
+  const detail=error?.mensaje?` ${error.mensaje}`:'';
+  return base+(detail&&!base.includes(error.mensaje)?` Respuesta del Banco:${detail}`:'');
+}
+function payrollErrorCode(error){
+  const parts=[];
+  if(error?.message&&error.message!=='request_failed')parts.push(`código ${error.message}`);
+  if(error?.status)parts.push(`HTTP ${error.status}`);
+  return parts.join(' · ');
+}
+const PAY_ST={open:['Abierta','c-wait'],closed:['Cerrada','c-blue'],paid:['Pagada','c-ok'],active:['Activo','c-ok'],inactive:['Inactivo','c-mut'],draft:['Borrador','c-mut'],pending:['Pendiente','c-wait'],failed:['Fallida','c-bad'],cancelled:['Anulada','c-mut'],terminated:['Finalizado','c-mut']};
+const payChip=value=>{const key=String(value||'').toLowerCase();const [txt,cls]=PAY_ST[key]||[value||'—','c-mut'];return `<span class="chip ${cls}">${esc(txt)}</span>`};
+const payrollMonthLabel=period=>{const m=/^(\d{4})-(\d{2})$/.exec(String(period||''));if(!m)return String(period||'—');const t=new Date(Date.UTC(+m[1],+m[2]-1,1)).toLocaleDateString('es-ES',{month:'long',year:'numeric',timeZone:'UTC'});return t.charAt(0).toUpperCase()+t.slice(1)};
 function payrollConfigForm(config={}){
   const ial=config.ial||{};
-  return `<article class="card"><h3>Configuración global</h3><p class="meta">Estos parámetros se guardan en el Banco y afectan a los siguientes cálculos. Los cambios de pagos automáticos pueden iniciar transferencias al vencer el plazo.</p><form id="payrollConfigForm"><div class="payroll-config">
+  return `<div class="config-form"><p class="meta">Estos parámetros se guardan en el Banco y afectan a los siguientes cálculos. Los cambios de pagos automáticos pueden iniciar transferencias al vencer el plazo.</p><form id="payrollConfigForm"><div class="payroll-config">
     <div class="f"><label for="payroll-cutoff">Día de cierre personalizado (1–28)</label><input id="payroll-cutoff" name="cutoffDay" type="number" min="1" max="28" required value="${esc(config.cutoffDay??25)}"></div>
     <div class="f"><label for="payroll-retention">Retención del trabajador (%)</label><input id="payroll-retention" name="retencionPct" type="number" min="0" max="35" step="0.01" required value="${esc(config.retencionPct??12)}"></div>
     <div class="f"><label for="payroll-smi">SMI mensual (Pz)</label><input id="payroll-smi" name="smiMensualPz" type="number" min="0" step="0.01" required value="${esc(config.smiMensualPz??150)}"></div>
@@ -482,42 +510,69 @@ function payrollConfigForm(config={}){
     <div class="f"><label>Empleador · Banco</label><input name="ial.empleadorBancoPct" type="number" min="0" max="100" step="0.01" value="${esc(ial.empleadorBancoPct??6)}"></div>
     <div class="f"><label>Trabajador · antigüedad</label><input name="ial.trabajadorAntiguedadPct" type="number" min="0" max="100" step="0.01" value="${esc(ial.trabajadorAntiguedadPct??6)}"></div>
     <div class="f"><label>Trabajador · Banco</label><input name="ial.trabajadorBancoPct" type="number" min="0" max="100" step="0.01" value="${esc(ial.trabajadorBancoPct??6)}"></div>
-  </div><div class="payroll-actions" style="margin-top:12px"><button class="btn ok" type="submit">Guardar configuración</button></div></form></article>`;
+  </div><div class="payroll-actions" style="margin-top:12px"><button class="btn ok" type="submit">Guardar configuración</button></div></form></div>`;
 }
+function payrollSummaries(data){
+  return (data.resumenes||[]).map(item=>{const period=item.periodoDoc||item;return {item,contract:item.contrato||{},period,ial:period.ial||item.ial||{}}});
+}
+const pick=(period,item,key)=>period[key]??item[key];
 function payrollDetails(data){
-  const summaries=data.resumenes||[];
-  if(!summaries.length)return '<div class="empty">No hay contratos ni nóminas para este periodo.</div>';
-  return summaries.map((item,index)=>{
-    const contract=item.contrato||{};
-    const period=item.periodoDoc||item;
+  const rows=payrollSummaries(data);
+  if(!rows.length)return '<div class="empty"><b>Sin nóminas en este periodo</b>No hay contratos ni nóminas calculadas para el mes elegido.</div>';
+  return rows.map(({item,contract,period,ial},index)=>{
     const lines=period.lineas||item.lineas||[];
-    const ial=period.ial||item.ial||{};
     const employer=ial.empleador||{},employee=ial.trabajador||{};
-    return `<article class="card"><details><summary><strong>${esc(contract.employeeName||contract.employeeDip||'Trabajador/a')}</strong> · ${esc(contract.roleTitle||'Contrato')} · ${esc(period.estado||period.status||'Open')} · neto ${pz(period.netoPz??item.netoPz)}</summary>
-      <p class="meta">DIP ${esc(contract.employeeDip||'—')} · Cuenta empresa ${esc(contract.companyAccountId||'—')} · Jornada ${esc(contract.workloadPct??100)}%</p>
-      <div class="tw"><table><thead><tr><th>Concepto</th><th>Tipo</th><th>Estado</th><th>Importe</th></tr></thead><tbody>${lines.map(line=>`<tr><td>${esc(line.concepto||'—')}</td><td>${esc(line.tipo||'—')}${line.periodicidad?` · ${esc(line.periodicidad)}`:''}</td><td>${line.aplicado?'Aplicado':esc(line.estado||'No aplicado')}</td><td>${pz(line.importePz)}</td></tr>`).join('')||'<tr><td colspan="4">Sin desglose disponible para este periodo.</td></tr>'}</tbody></table></div>
-      <div class="payroll-breakdown"><p class="payroll-total">Base ${pz(period.basePz??item.basePz)} · Complementos fijos ${pz(period.complementosFijosPz??item.complementosFijosPz)} · Actividad ${pz(period.complementosActividadPz??item.complementosActividadPz)}</p>
-      <p>Bruto ${pz(period.brutoPz??item.brutoPz)} · Retención (${esc(period.retencionPct??item.retencionPct)}%) ${pz(period.retencionesPz??item.retencionesPz)} · <strong>Neto ${pz(period.netoPz??item.netoPz)}</strong></p>
-      <p>IAL empleador ${pz(employer.totalPz)} (valorización ${pz(employer.valorizacionPz)} · Banco ${pz(employer.bancoPz)}) · IAL trabajador ${pz(employee.totalPz)} (antigüedad ${pz(employee.antiguedadPz)} · Banco ${pz(employee.bancoPz)})</p></div>
-      <div class="payroll-actions"><button class="btn sm sec" type="button" data-payroll-pdf="${index}">Descargar PDF</button>${canSetPayrollIban(contract)?`<div id="${payrollAccountKey(contract)}"><button class="btn sm sec" type="button" data-payroll-accounts="${esc(contract.employeeDip||'')}" data-contract-id="${esc(contract.id||'')}" data-current-account="${esc(contract.employeeAccountId||'')}">Configurar IBAN destino</button></div>`:''}</div>
-    </details></article>`;
+    return `<details class="payslip"${rows.length===1?' open':''}><summary>
+        <span class="payslip-who"><strong>${esc(contract.employeeName||contract.employeeDip||'Trabajador/a')}</strong><span class="meta">${esc(contract.roleTitle||'Contrato')} · jornada ${esc(contract.workloadPct??100)}%</span></span>
+        ${payChip(period.estado||period.status||'Open')}
+        <span class="payslip-net"><span class="meta">Neto</span><b>${pz(pick(period,item,'netoPz'))}</b></span>
+      </summary>
+      <div class="payslip-body">
+        <div class="tw"><table class="payslip-lines"><thead><tr><th>Concepto</th><th>Tipo</th><th>Estado</th><th class="num">Importe</th></tr></thead><tbody>${lines.map(line=>`<tr><td>${esc(line.concepto||'—')}</td><td><span class="chip ${line.tipo==='actividad'?'c-wait':'c-mut'}">${esc(line.tipo==='actividad'?'Actividad':line.tipo==='fijo'?'Fijo':line.tipo==='base'?'Base':line.tipo||'—')}</span>${line.periodicidad?` <span class="meta">${esc(line.periodicidad)}</span>`:''}</td><td>${line.aplicado?'<span class="c-ok">Aplicado</span>':esc(line.estado||'No aplicado')}</td><td class="num">${pz(line.importePz)}</td></tr>`).join('')||'<tr><td colspan="4" class="meta">Sin desglose disponible para este periodo.</td></tr>'}</tbody></table></div>
+        <dl class="payslip-sum">
+          <div><dt>Salario base</dt><dd>${pz(pick(period,item,'basePz'))}</dd></div>
+          <div><dt>Complementos fijos</dt><dd>${pz(pick(period,item,'complementosFijosPz'))}</dd></div>
+          <div><dt>Complementos de actividad</dt><dd>${pz(pick(period,item,'complementosActividadPz'))}</dd></div>
+          <div class="strong"><dt>Bruto</dt><dd>${pz(pick(period,item,'brutoPz'))}</dd></div>
+          <div><dt>Retención (${esc(pick(period,item,'retencionPct')??'—')}%)</dt><dd>− ${pz(pick(period,item,'retencionesPz'))}</dd></div>
+          <div class="total"><dt>Neto a percibir</dt><dd>${pz(pick(period,item,'netoPz'))}</dd></div>
+        </dl>
+        <p class="meta">IAL empleador ${pz(employer.totalPz)} (valorización ${pz(employer.valorizacionPz)} · Banco ${pz(employer.bancoPz)}) · IAL trabajador ${pz(employee.totalPz)} (antigüedad ${pz(employee.antiguedadPz)} · Banco ${pz(employee.bancoPz)})</p>
+        <p class="meta">DIP ${esc(contract.employeeDip||'—')} · Cuenta de empresa ${esc(contract.companyAccountId||'—')}</p>
+        <div class="payroll-actions"><button class="btn sm sec" type="button" data-payroll-pdf="${index}">Descargar PDF</button>${canSetPayrollIban(contract)?`<div id="${payrollAccountKey(contract)}"><button class="btn sm sec" type="button" data-payroll-accounts="${esc(contract.employeeDip||'')}" data-contract-id="${esc(contract.id||'')}" data-current-account="${esc(contract.employeeAccountId||'')}">Configurar IBAN destino</button></div>`:''}</div>
+      </div>
+    </details>`;
   }).join('');
+}
+function payrollTotals(data){
+  const sum=key=>payrollSummaries(data).reduce((acc,{item,period})=>acc+(Number(pick(period,item,key))||0),0);
+  return {bruto:sum('brutoPz'),neto:sum('netoPz'),retenciones:sum('retencionesPz'),actividad:sum('complementosActividadPz')};
 }
 function renderPayrollData(){
   const state=$('#payrollState');
   if(!state)return;
-  if(payrollCache.error){state.innerHTML=`<div class="warn">${esc(payrollError(payrollCache.error))}<div class="payroll-actions"><button class="btn sec" type="button" data-act="payroll-refresh">Reintentar</button></div></div>`;return}
+  if(payrollCache.error){
+    const code=payrollErrorCode(payrollCache.error);
+    state.innerHTML=`<div class="notice bad" role="alert"><div><b>No se pudieron cargar las nóminas de ${esc(payrollMonthLabel(payrollCache.period))}</b><p>${esc(payrollError(payrollCache.error))}</p>${code?`<p class="meta">Detalle técnico: ${esc(code)}</p>`:''}</div><button class="btn sec" type="button" data-act="payroll-refresh">Reintentar</button></div>`;
+    return;
+  }
   const data=payrollCache.data;
-  if(!data){state.innerHTML='<div class="empty">Cargando datos de nómina…</div>';return}
+  if(!data){state.innerHTML='<div class="skeleton" aria-busy="true"><span></span><span></span><span></span></div>';return}
   const periods=data.periodos||[];
   const contracts=data.contratos||[];
-  state.innerHTML=`<div class="payroll-toolbar"><div class="f"><label for="payroll-period">Periodo</label><input id="payroll-period" type="month" value="${esc(payrollCache.period||data.periodo||payrollMonth())}"></div><button class="btn sec" type="button" data-act="payroll-refresh">Cargar periodo</button><span class="meta">Los datos se consultan al entrar aquí o al pulsar «Cargar periodo»; no hay sondeos de nóminas.</span></div>
-    <div class="kpis payroll-info"><div class="kpi"><b>${periods.length}</b><span class="meta">periodos registrados</span></div><div class="kpi"><b>${contracts.length}</b><span class="meta">contratos</span></div><div class="kpi"><b>${esc(data.periodo||payrollCache.period||'—')}</b><span class="meta">periodo consultado</span></div></div>
-    ${isPres?`<article class="card"><h3>Emisión de nóminas</h3><p class="meta">La Presidencia puede cerrar el periodo seleccionado y ordenar el pago inmediato desde las cuentas de empresa. Comprueba contratos y los IBAN de destino antes de confirmar.</p><button class="btn ok" type="button" data-act="payroll-issue">Cerrar y emitir con pago · ${esc(payrollCache.period||data.periodo||'')}</button></article>`:''}
-    ${isAdmin?payrollConfigForm(data.config):''}
-    <article class="card"><h3>Nóminas y desglose por contrato</h3>${payrollDetails(data)}</article>
-    <article class="card"><h3>Periodos registrados</h3>${periods.length?`<div class="tw"><table><thead><tr><th>Periodo</th><th>Trabajador/a</th><th>Estado</th><th>Bruto</th><th>Neto</th><th></th></tr></thead><tbody>${periods.map(period=>`<tr><td class="payroll-period">${esc(period.periodo||'—')}</td><td>${esc(period.employeeName||period.employeeDip||period.contractId||'—')}</td><td>${esc(period.status||'—')}</td><td>${pz(period.brutoPz)}</td><td>${pz(period.netoPz)}</td><td><button class="btn sm sec" type="button" data-payroll-period="${esc(period.periodo||'')}">Ver desglose</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="meta">Aún no hay periodos de nómina generados.</p>'}</article>
-    ${isAdmin?`<article class="card"><h3>Contratos configurados</h3>${contracts.length?`<div class="tw"><table><thead><tr><th>Trabajador/a</th><th>Empresa</th><th>Estado</th><th>Salario base</th><th>Jornada</th><th>Complementos</th></tr></thead><tbody>${contracts.map(c=>`<tr><td>${esc(c.employeeName||c.employeeDip||'—')}<br><span class="meta">${esc(c.employeeDip||'')}</span></td><td>${esc(c.companyAccountId||'—')}</td><td>${esc(c.status||'—')}</td><td>${pz(c.grossSalaryPz)}</td><td>${esc(c.workloadPct??100)}%</td><td>${(c.complementos||[]).map(x=>`${esc(x.concepto||'Complemento')}: ${pz(x.importePz)}${x.activo===false?' (inactivo)':''}`).join('<br>')||'—'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="meta">No hay contratos configurados.</p>'}</article>`:''}`;
+  const totals=payrollTotals(data);
+  const selected=payrollCache.period||data.periodo||'';
+  state.innerHTML=`<div class="stats">
+      <div class="stat"><span>Bruto</span><b>${pz(totals.bruto)}</b></div>
+      <div class="stat"><span>Complementos de actividad</span><b>${pz(totals.actividad)}</b></div>
+      <div class="stat"><span>Retenciones</span><b>${pz(totals.retenciones)}</b></div>
+      <div class="stat accent"><span>Neto</span><b>${pz(totals.neto)}</b></div>
+    </div>
+    <section class="block"><div class="block-head"><h3>${isAdmin?'Nóminas del periodo':'Tu nómina'}</h3><span class="meta">${esc(payrollMonthLabel(selected))}</span></div>${payrollDetails(data)}</section>
+    <section class="block"><div class="block-head"><h3>Historial</h3><span class="meta">${periods.length} periodo${periods.length===1?'':'s'}</span></div>${periods.length?`<div class="tw"><table><thead><tr><th>Periodo</th><th>Trabajador/a</th><th>Estado</th><th class="num">Bruto</th><th class="num">Neto</th><th></th></tr></thead><tbody>${periods.map(period=>`<tr${period.periodo===selected?' class="current"':''}><td class="payroll-period">${esc(payrollMonthLabel(period.periodo))}</td><td>${esc(period.employeeName||period.employeeDip||period.contractId||'—')}</td><td>${payChip(period.status)}</td><td class="num">${pz(period.brutoPz)}</td><td class="num"><b>${pz(period.netoPz)}</b></td><td><button class="btn sm ghost" type="button" data-payroll-period="${esc(period.periodo||'')}">Ver</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="meta">Aún no hay periodos de nómina generados.</p>'}</section>
+    ${isAdmin?`<section class="block"><div class="block-head"><h3>Contratos</h3><span class="meta">${contracts.length}</span></div>${contracts.length?`<div class="tw"><table><thead><tr><th>Trabajador/a</th><th>Empresa</th><th>Estado</th><th class="num">Salario base</th><th class="num">Jornada</th><th>Complementos fijos</th></tr></thead><tbody>${contracts.map(c=>`<tr><td>${esc(c.employeeName||c.employeeDip||'—')}<br><span class="meta">${esc(c.employeeDip||'')}</span></td><td>${esc(c.companyAccountId||'—')}</td><td>${payChip(c.status)}</td><td class="num">${pz(c.grossSalaryPz)}</td><td class="num">${esc(c.workloadPct??100)}%</td><td>${(c.complementos||[]).map(x=>`${esc(x.concepto||'Complemento')}: ${pz(x.importePz)}${x.activo===false?' <span class="meta">(inactivo)</span>':''}`).join('<br>')||'—'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="meta">No hay contratos configurados.</p>'}</section>`:''}
+    ${isAdmin?`<details class="block collapsible"><summary><h3>Configuración global</h3><span class="meta">Retención, SMI, cierre e IAL</span></summary>${payrollConfigForm(data.config)}</details>`:''}
+    ${isPres?`<section class="block danger-zone"><div class="block-head"><h3>Emisión de nóminas</h3></div><p class="meta">Cierra ${esc(payrollMonthLabel(selected))} y ordena el pago inmediato desde las cuentas de empresa. Comprueba antes los contratos y los IBAN de destino: esta acción mueve dinero.</p><button class="btn bad" type="button" data-act="payroll-issue">Cerrar y emitir con pago · ${esc(payrollMonthLabel(selected))}</button></section>`:''}`;
 }
 async function loadPayrollAccounts(button){
   const dip=button.dataset.payrollAccounts;
@@ -530,7 +585,7 @@ async function loadPayrollAccounts(button){
     const query=new URLSearchParams({action:'cuentas',employeeDip:dip});
     const response=await fetch(`/api/banco-nominas?${query}`,{credentials:'same-origin',cache:'no-store'});
     const result=await response.json().catch(()=>({error:'request_failed'}));
-    if(!response.ok)throw new Error(result.error||'request_failed');
+    if(!response.ok)throw payrollFail(response,result);
     const accounts=result.accounts||[];
     container.innerHTML=accounts.length?`<form data-payroll-account-form data-employee-dip="${esc(dip)}"><label class="meta">IBAN de destino<select name="employeeAccountId" required><option value="">Selecciona una cuenta propia</option>${accounts.map(account=>`<option value="${esc(account.id)}"${account.id===currentAccount?' selected':''}>${esc(account.iban)} · ${esc(account.label)}${account.primary?' · principal':''}</option>`).join('')}</select></label><div class="payroll-actions"><button class="btn sm ok" type="submit">Guardar IBAN</button><span class="meta">Solo cuentas verificadas como titular de este DIP.</span></div></form>`:'<p class="meta">El Banco no encuentra cuentas propias con IBAN para este DIP.</p>';
   }catch(error){container.innerHTML=`<p class="warn">${esc(payrollError(error))}</p>`}
@@ -545,7 +600,7 @@ async function savePayrollAccount(form){
   try{
     const response=await fetch('/api/banco-nominas',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'cuenta-trabajador',employeeDip,employeeAccountId})});
     const result=await response.json().catch(()=>({error:'request_failed'}));
-    if(!response.ok)throw new Error(result.error||'request_failed');
+    if(!response.ok)throw payrollFail(response,result);
     toast(`IBAN guardado · ${result.contratosActualizados} contrato(s), ${result.periodosActualizados} nómina(s) pendiente(s) actualizados`);
     await loadPayroll(payrollCache.period,true);
   }catch(error){toast(payrollError(error))}
@@ -567,7 +622,7 @@ async function issuePayroll(button){
   try{
     const response=await fetch('/api/banco-nominas',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'cerrar',periodo,pagar:true})});
     const result=await response.json().catch(()=>({error:response.status===504?'bank_timeout':'request_failed'}));
-    if(!response.ok)throw new Error(result.error||'request_failed');
+    if(!response.ok)throw payrollFail(response,result);
     const outcomes=result.resultados||[];
     const paid=outcomes.filter(item=>item.pagado).length;
     const failed=outcomes.length-paid;
@@ -589,7 +644,7 @@ async function loadPayroll(period='',force=false){
     try{
       const response=await fetch(`/api/banco-nominas?${query}`,{credentials:'same-origin',cache:'no-store'});
       const result=await response.json().catch(()=>({error:response.status===504?'bank_timeout':'request_failed'}));
-      if(!response.ok)throw new Error(result.error||'request_failed');
+      if(!response.ok)throw payrollFail(response,result);
       if(payrollCache.request===request){payrollCache.data=result;payrollCache.error=null}
     }catch(error){if(payrollCache.request===request)payrollCache.error=error}
     finally{if(payrollCache.request===request){payrollCache.request=null;renderPayrollData()}}
@@ -621,7 +676,7 @@ async function savePayrollConfig(button){
   try{
     const response=await fetch('/api/banco-nominas',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'config',guardar:true,...config})});
     const result=await response.json().catch(()=>({error:response.status===504?'bank_timeout':'request_failed'}));
-    if(!response.ok)throw new Error(result.error||'request_failed');
+    if(!response.ok)throw payrollFail(response,result);
     payrollCache.data=null;payrollCache.error=null;
     await loadPayroll(payrollCache.period||payrollMonth(),true);
     toast('Configuración de nóminas guardada en el Banco');
@@ -630,7 +685,10 @@ async function savePayrollConfig(button){
 }
 function rNominas(){
   const m=$('#m');
-  m.innerHTML='<article class="card"><h2>Nóminas y complementos de actividad</h2><p class="meta">Consulta tus nóminas y su desglose. Administración y Presidencia pueden gestionar los parámetros globales. No se realizan pagos desde esta pantalla.</p><div id="payrollState"></div></article><article class="card" id="p1Conceptos"></article>';
+  const period=payrollCache.period||payrollMonth();
+  m.innerHTML=`<div class="page-head"><div><h2>Nóminas y complementos</h2><p class="meta">${isAdmin?'Nóminas del Banco y conceptos de PlacetaOne del periodo. Consultar no emite ni paga nada.':'Tu nómina, su desglose y tus complementos de actividad. Consultar no emite ni paga nada.'}</p></div>
+    <form class="period-picker" id="periodForm"><label for="payroll-period">Periodo</label><div><input id="payroll-period" type="month" required value="${esc(period)}"><button class="btn" type="submit">Consultar</button></div></form></div>
+    <div id="payrollState"></div><section class="block" id="p1Conceptos"></section>`;
   renderPayrollData();
   renderConceptos();
   if(!p1Cache.data&&!p1Cache.loading&&!p1Cache.error)void loadConceptos(payrollMonth());
@@ -679,7 +737,9 @@ function renderView(){
   if(view==='exp')return m.innerHTML=rExp();
   if(convSel&&conv(convSel))return m.innerHTML=rPruebas(conv(convSel));
   const cs=[...S.conv].sort((a,b)=>String(b.creada).localeCompare(a.creada));
-  let h=isAdmin?`<div class="card"><b>Administración</b><div class="meta" style="margin:4px 0 8px">Sin convocatorias aún, puedes cargar una de ejemplo para probar el flujo completo.</div><button class="btn sec" data-act="seed">Cargar convocatoria de ejemplo</button></div>`:'';
+  const abiertas=cs.filter(open_).length;
+  let h=`<div class="page-head"><div><h2>Convocatorias</h2><p class="meta">${cs.length?`${abiertas} abierta${abiertas===1?'':'s'} de ${cs.length}. Inscríbete y haz las pruebas desde aquí.`:'Procesos de selección del Grupo de La Placeta.'}</p></div></div>`;
+  if(isAdmin&&!cs.length)h+=`<div class="card"><b>Administración</b><div class="meta" style="margin:4px 0 8px">Sin convocatorias aún, puedes cargar una de ejemplo para probar el flujo completo.</div><button class="btn sec" data-act="seed">Cargar convocatoria de ejemplo</button></div>`;
   h+=cs.length?cs.map(c=>{
     const ins=S.insc.some(i=>i.id===c.id),ab=open_(c);
     return `<article class="card"><h2>${esc(c.titulo)}</h2><div class="meta">Proyecto: ${esc(c.proyecto)} · ${c.cierre?'cierre '+esc(c.cierre):'sin fecha de cierre'}</div>
@@ -952,7 +1012,10 @@ function renderNav(showT){
   const items=navItems(showT);
   const primary=NAV_PRIMARY.filter(v=>items.includes(v)).slice(0,NAV_MAX_PRIMARY);
   const more=items.filter(v=>!primary.includes(v));
-  $('#nav').innerHTML=items.map(v=>`<button type="button" data-v="${v}" class="${view===v?'on':''}"${view===v?' aria-current="page"':''}>${NAV_LABEL[v]}</button>`).join('');
+  const ADMIN_VIEWS=['gest','sel','pres','auditoria','archivo'];
+  const navButton=v=>`<button type="button" data-v="${v}" class="${view===v?'on':''}"${view===v?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAV_ICON[v]}</svg><span>${NAV_LABEL[v]}</span></button>`;
+  const own=items.filter(v=>!ADMIN_VIEWS.includes(v)),adm=items.filter(v=>ADMIN_VIEWS.includes(v));
+  $('#nav').innerHTML=own.map(navButton).join('')+(adm.length?`<span class="nav-sep" aria-hidden="true"></span><span class="nav-label" aria-hidden="true">Gestión</span>${adm.map(navButton).join('')}`:'');
   $('#tabbar').innerHTML=primary.map(v=>`<button type="button" data-v="${v}" class="${view===v?'on':''}"${view===v?' aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${NAV_ICON[v]}</svg><span>${NAV_LABEL[v]}</span></button>`).join('')+
     (more.length?`<button type="button" data-more="1" class="${more.includes(view)?'on':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${NAV_ICON.mas}</svg><span>Más</span></button>`:'');
   $('#tabbar').hidden=false;
@@ -1619,7 +1682,10 @@ async function logoutPlacetaid(){
   if(!window.claude?.use){
     const sessionLabel=document.createElement('span');
     sessionLabel.className='session-user';
-    sessionLabel.textContent=`Sesión: ••••${String(uid).slice(-5)}`;
+    const nombre=String(SESSION_USER?.name||'').trim();
+    const iniciales=(nombre||'N').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+    const rol=ROL_TXT[(SESSION_USER?.roles||[]).find(r=>r!=='aspirante')||'aspirante']||'Aspirante';
+    sessionLabel.innerHTML=`<span class="avatar" aria-hidden="true">${esc(iniciales)}</span><span class="who-txt"><b>${esc(nombre&&nombre!==uid?nombre:'DIP ••••'+String(uid).slice(-5))}</b><span>${esc(rol)} · ••••${esc(String(uid).slice(-5))}</span></span>`;
     $('#navUser').appendChild(sessionLabel);
     const logoutButton=document.createElement('button');
     logoutButton.type='button';

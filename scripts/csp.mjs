@@ -49,7 +49,7 @@ export function securityHeaders(csp) {
 
 // Fuentes e imágenes cambian muy poco: una semana en caché y revalidación en segundo
 // plano. HTML, JS y CSS usan la política por defecto de Vercel (revalidar siempre).
-export const LONG_CACHE = ['/nexe-logo.png', '/nexe-favi.png', '/baruta-black.ttf', '/plus-jakarta-sans.ttf'];
+export const LONG_CACHE = ['/nexe-logo.png', '/nexe-favi.png', '/baruta-black.ttf', '/plus-jakarta-sans.ttf', '/plus-jakarta-sans.woff2'];
 
 export function buildVercelConfig(base, csp) {
   return {
