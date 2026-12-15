@@ -1,5 +1,5 @@
 // Configuración compartida de PlacetaID. Sin dependencias externas.
-const DEFAULT_REDIRECT = 'https://nexe-web-plan2027.vercel.app/auth/callback';
+const DEFAULT_REDIRECT = 'https://nexe.laplaceta.org/auth/callback';
 
 export function redirectUri(env = process.env) {
   return String(env.PLACETAID_REDIRECT_URI || '').trim() || DEFAULT_REDIRECT;

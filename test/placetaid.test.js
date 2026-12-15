@@ -15,7 +15,7 @@ const COMPLETE = {
 test('PlacetaID completo no informa de nada pendiente', () => {
   assert.deepEqual(placetaidMissing(COMPLETE), []);
   assert.equal(placetaidOrigin(COMPLETE), 'https://id.laplaceta.org');
-  assert.equal(redirectUri({}), 'https://nexe-web-plan2027.vercel.app/auth/callback');
+  assert.equal(redirectUri({}), 'https://nexe.laplaceta.org/auth/callback');
 });
 
 test('PlacetaID detecta cada variable que falta o no es válida', () => {
