@@ -93,8 +93,15 @@ tablas), RSP, firma del convenio y Banco. Responde 200 si se puede entrar y 503 
 La respuesta pública no nombra variables; con una sesión de administración o presidencia
 añade qué variables y tablas faltan. Nunca devuelve valores.
 
-Para que el acceso con PlacetaID funcione hacen falta `PLACETAID_URL` (HTTPS),
-`PLACETAID_CLIENT_ID`, `PLACETAID_CLIENT_SECRET`, `NEXE_SESSION_SECRET` (32 caracteres o
+El acceso usa **PlacetaID v27** (servicio `general`). `/api/placetaid-login` redirige a
+`https://id27.laplaceta.org/?client_id=…&redirect_uri=https://nexe.laplaceta.org/auth/callback&service=general&state=…`.
+Cada intento lleva un `state` aleatorio nuevo, guardado en una cookie firmada. El callback
+comprueba que vuelve sin cambios y después canjea el código **solo desde el servidor**:
+hace `POST https://id27.laplaceta.org/api/public/exchange` con `client_id`, `client_secret`,
+`code` y `redirect_uri`. El secreto nunca llega al navegador.
+
+`PLACETAID_URL`, `PLACETAID_CLIENT_ID` y `PLACETAID_REDIRECT_URI` vienen ya con esos valores
+por defecto. Hacen falta `PLACETAID_CLIENT_SECRET`, `NEXE_SESSION_SECRET` (32 caracteres o
 más), `SUPABASE_URL` y `SUPABASE_SECRET_KEY`. Si falta alguna, `/api/placetaid-login`
 no redirige a PlacetaID: muestra un aviso en lugar de dejar que la vuelta falle.
 

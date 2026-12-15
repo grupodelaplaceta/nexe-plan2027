@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { cookie, serverSupabase } from '../_supabase.js';
 import { PRIVACY_VERSION, TERMS_VERSION } from '../_legal.js';
-import { escapeHtml, placetaidOrigin, redirectUri, sendCallbackMessage } from '../_placetaid.js';
+import { clientId as configuredClientId, escapeHtml, placetaidOrigin, redirectUri, sendCallbackMessage } from '../_placetaid.js';
 import { isDip, normalizeDip, sessionCookie } from '../_security.js';
 
 function safeEqual(left, right) {
@@ -86,7 +86,7 @@ export default async function handler(req, res) {
     return sendCallbackMessage(res, 400, 'No se recibió la autorización', 'PlacetaID no ha devuelto el código necesario para completar el acceso. Vuelve a intentarlo desde Nexe.');
   }
 
-  const clientId = String(process.env.PLACETAID_CLIENT_ID || '').trim();
+  const clientId = configuredClientId();
   const clientSecret = String(process.env.PLACETAID_CLIENT_SECRET || '').trim();
   if (!clientId || !clientSecret) {
     clearStateCookie(res);

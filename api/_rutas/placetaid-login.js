@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { placetaidMissing, placetaidOrigin, redirectUri, sendCallbackMessage } from '../_placetaid.js';
+import { PLACETAID_SERVICE, clientId, placetaidMissing, placetaidOrigin, redirectUri, sendCallbackMessage } from '../_placetaid.js';
 
 // Inicia el acceso con PlacetaID. Solo redirige si la integración está completa:
 // así no se envía a la persona a PlacetaID para que la vuelta falle después.
@@ -19,10 +19,11 @@ export default function handler(req, res) {
   const sig = crypto.createHmac('sha256', secret).update(state).digest('base64url');
   res.setHeader('Set-Cookie', `nexe_oauth_state=${state}.${sig}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`);
   const url = new URL('/', placetaidOrigin());
-  url.searchParams.set('from', redirectUri());
-  url.searchParams.set('client_id', String(process.env.PLACETAID_CLIENT_ID).trim());
+  // Inicio de sesión v27: client_id, redirect_uri, service y un state nuevo por intento,
+  // que el callback compara con la cookie firmada.
+  url.searchParams.set('client_id', clientId());
+  url.searchParams.set('redirect_uri', redirectUri());
+  url.searchParams.set('service', PLACETAID_SERVICE);
   url.searchParams.set('state', state);
-  url.searchParams.set('platform', 'web');
-  url.searchParams.set('service', 'Nexe');
   return res.redirect(url.toString());
 }

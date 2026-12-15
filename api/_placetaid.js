@@ -1,5 +1,13 @@
 // Configuración compartida de PlacetaID. Sin dependencias externas.
 const DEFAULT_REDIRECT = 'https://nexe.laplaceta.org/auth/callback';
+// PlacetaID v27. El client_id es público (va en la URL de acceso); el secreto no.
+export const DEFAULT_PLACETAID_URL = 'https://id27.laplaceta.org';
+export const DEFAULT_CLIENT_ID = 'plid27_Nd1jBzjhsOFo5Em1';
+export const PLACETAID_SERVICE = 'general';
+
+export function clientId(env = process.env) {
+  return String(env.PLACETAID_CLIENT_ID || '').trim() || DEFAULT_CLIENT_ID;
+}
 
 export function redirectUri(env = process.env) {
   return String(env.PLACETAID_REDIRECT_URI || '').trim() || DEFAULT_REDIRECT;
@@ -7,8 +15,7 @@ export function redirectUri(env = process.env) {
 
 // Origen de PlacetaID. Exige HTTPS salvo en localhost (desarrollo).
 export function placetaidOrigin(env = process.env) {
-  const configured = String(env.PLACETAID_URL || '').trim();
-  if (!configured) throw new Error('PLACETAID_URL_NOT_CONFIGURED');
+  const configured = String(env.PLACETAID_URL || '').trim() || DEFAULT_PLACETAID_URL;
   const url = new URL(configured.includes('://') ? configured : `https://${configured}`);
   if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
     throw new Error('PLACETAID_URL_INVALID');
@@ -21,7 +28,6 @@ export function placetaidOrigin(env = process.env) {
 export function placetaidMissing(env = process.env) {
   const missing = [];
   try { placetaidOrigin(env); } catch { missing.push('PLACETAID_URL'); }
-  if (!String(env.PLACETAID_CLIENT_ID || '').trim()) missing.push('PLACETAID_CLIENT_ID');
   if (!String(env.PLACETAID_CLIENT_SECRET || '').trim()) missing.push('PLACETAID_CLIENT_SECRET');
   if (String(env.NEXE_SESSION_SECRET || '').length < 32) missing.push('NEXE_SESSION_SECRET');
   try {
