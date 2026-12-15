@@ -554,7 +554,7 @@ function renderPayrollData(){
   if(payrollCache.error){
     const code=payrollErrorCode(payrollCache.error);
     const bankSays=payrollCache.error?.mensaje;
-    state.innerHTML=`<div class="notice bad" role="alert"><div><b>El Banco no ha devuelto las nóminas de ${esc(payrollMonthLabel(payrollCache.period))}</b>${bankSays?`<p>El Banco dice: «${esc(bankSays)}»</p>`:`<p>${esc(payrollError(payrollCache.error))}</p>`}${code?`<p class="meta">Detalle técnico: ${esc(code)}</p>`:''}</div><button class="btn sec" type="button" data-act="payroll-refresh">Reintentar</button></div>`;
+    state.innerHTML=`<div class="notice bad" role="alert"><div><b>El Banco no ha devuelto las nóminas de ${esc(payrollMonthLabel(payrollCache.period))}</b>${bankSays?`<p>El Banco dice: «${esc(bankSays)}»</p>${/bad auth|authentication failed|MongoServerError|ECONNREFUSED|querySrv/i.test(bankSays)?'<p class="meta">Qué significa: el servidor del Banco no puede entrar en su propia base de datos (MongoDB). La clave de Nexe está bien; hay que revisar en el proyecto del Banco en Vercel la variable de conexión a MongoDB (usuario y contraseña de MONGODB_URI o similar) y redesplegar el Banco.</p>':''}`:`<p>${esc(payrollError(payrollCache.error))}</p>`}${code?`<p class="meta">Detalle técnico: ${esc(code)}</p>`:''}</div><button class="btn sec" type="button" data-act="payroll-refresh">Reintentar</button></div>`;
     return;
   }
   const data=payrollCache.data;
