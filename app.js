@@ -761,28 +761,74 @@ function renderView(){
   }
   if(view==='exp')return m.innerHTML=rExp();
   if(convSel&&conv(convSel))return m.innerHTML=rPruebas(conv(convSel));
-  const cs=[...S.conv].sort((a,b)=>String(b.creada).localeCompare(a.creada));
-  const abiertas=cs.filter(open_).length;
-  let h=`<div class="page-head"><div><h2>Convocatorias</h2><p class="meta">${cs.length?`${abiertas} abierta${abiertas===1?'':'s'} de ${cs.length}. Inscríbete y haz las pruebas desde aquí.`:'Procesos de selección del Grupo de La Placeta.'}</p></div></div>`;
+  const cs=[...S.conv].sort((a,b)=>open_(b)-open_(a)||String(b.creada).localeCompare(a.creada));
+  const abiertas=cs.filter(open_).length,inscritas=cs.filter(c=>S.insc.some(i=>i.id===c.id)).length;
+  const filtros=[['abiertas','Abiertas',abiertas],['mias','Mis inscripciones',inscritas],['todas','Todas',cs.length]];
+  if(!filtros.some(f=>f[0]===convFiltro))convFiltro='abiertas';
+  if(convFiltro==='abiertas'&&!abiertas&&cs.length)convFiltro=inscritas?'mias':'todas';
+  const q=convQuery.toLocaleLowerCase('es');
+  const lista=cs.filter(c=>convFiltro==='todas'||(convFiltro==='abiertas'?open_(c):S.insc.some(i=>i.id===c.id)))
+    .filter(c=>!q||[c.titulo,c.area,c.proyecto,...(c.requisitos||[])].join(' ').toLocaleLowerCase('es').includes(q));
+  let h=`<div class="page-head"><div><h2>Convocatorias</h2><p class="meta">${cs.length?`${abiertas} abierta${abiertas===1?'':'s'} · ${inscritas} con tu inscripción. Inscríbete y haz las pruebas desde aquí.`:'Procesos de selección del Grupo de La Placeta.'}</p></div></div>`;
+  if(cs.length)h+=`<div class="conv-toolbar"><div class="task-filters">${filtros.map(([k,l,n])=>`<button type="button" class="task-filter ${convFiltro===k?'on':''}" data-conv-filtro="${k}" aria-pressed="${convFiltro===k}">${l}<span>${n}</span></button>`).join('')}</div><label class="task-search"><span class="task-search-icon" aria-hidden="true">⌕</span><input id="convSearch" type="search" placeholder="Buscar convocatoria" aria-label="Buscar convocatoria" value="${esc(convQuery)}"></label></div>`;
   if(isAdmin&&!cs.length)h+=`<div class="card"><b>Administración</b><div class="meta" style="margin:4px 0 8px">Sin convocatorias aún, puedes cargar una de ejemplo para probar el flujo completo.</div><button class="btn sec" data-act="seed">Cargar convocatoria de ejemplo</button></div>`;
-  h+=cs.length?cs.map(c=>{
-    const ins=S.insc.some(i=>i.id===c.id),ab=open_(c);
-    return `<article class="card"><h2>${esc(c.titulo)}</h2><div class="meta">Proyecto: ${esc(c.proyecto)} · ${c.cierre?'cierre '+esc(c.cierre):'sin fecha de cierre'}</div>
-    <div class="chips"><span class="plazas">${c.plazas} plaza${c.plazas===1?'':'s'}</span>${c.adjudicadas&&c.adjudicadas<c.plazas?`<span class="chip c-wait">${c.plazas-c.adjudicadas} pendiente(s)</span>`:''}<span class="chip ${ab?'c-ok':'c-mut'}">${ab?'Abierta':'Cerrada'}</span>${ins?'<span class="chip c-blue">Inscrito</span>':''}${resChip(c.id)}</div>${gestor(c.id)}
-    <h3>Requisitos</h3><ul class="req">${(c.requisitos||[]).map(r=>`<li>${esc(r)}</li>`).join('')||'<li>Sin requisitos específicos</li>'}</ul>
-    <h3>Pruebas</h3><div class="chips">${(c.ambitos||[]).map(a=>`<span class="chip c-mut">${esc(a.nombre)}</span>`).join('')}</div>
-    ${ins?`<button class="btn" data-act="pruebas" data-id="${c.id}">Ir a las pruebas</button>`:ab?`<label style="display:flex;gap:10px;margin:10px 0;align-items:flex-start"><input type="checkbox" id="chk-${c.id}" style="width:20px;height:20px;flex:none"><span>Declaro que cumplo los requisitos de esta convocatoria.</span></label><button class="btn ok" data-act="insc" data-id="${c.id}">Inscribirme</button>`:''}</article>`}).join(''):'<div class="empty">No hay convocatorias publicadas ahora mismo.</div>';
+  h+=lista.length?`<div class="conv-grid">${lista.map(convCard).join('')}</div>`:`<div class="empty">${cs.length?'<b>Nada por aquí</b>No hay convocatorias con este filtro.':'<b>No hay convocatorias publicadas</b>Cuando se abra un proceso aparecerá aquí.'}</div>`;
   m.innerHTML=h;
 }
+let convFiltro='abiertas',convQuery='';
+const diasHasta=iso=>{if(!iso)return null;const t=Date.parse(iso+'T23:59:59');return Math.ceil((t-Date.now())/86400000)};
+const fechaCorta=iso=>{try{return new Date(iso+'T12:00:00Z').toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})}catch{return iso}};
+function progresoPruebas(c){
+  const ambs=c.ambitos||[];
+  const hechas=ambs.filter(a=>['nota','pend'].includes(estadoAmb(c.id,a.id).k)).length;
+  return {hechas,total:ambs.length};
+}
+function convCard(c){
+  const ins=S.insc.some(i=>i.id===c.id),ab=open_(c),dias=diasHasta(c.cierre);
+  const cierre=!c.cierre?'Sin fecha de cierre':ab&&dias!==null&&dias<=14?`Cierra ${dias<=0?'hoy':dias===1?'mañana':`en ${dias} días`}`:`${ab?'Cierra':'Cerró'} el ${fechaCorta(c.cierre)}`;
+  const urg=ab&&dias!==null&&dias<=7;
+  const pr=progresoPruebas(c);
+  const rol=c.rolConcedido?ROL_TXT[c.rolConcedido]||c.rolConcedido:'';
+  const pruebas=(c.ambitos||[]).map(a=>{
+    const e=ins?estadoAmb(c.id,a.id):{k:'libre'};
+    const st=!ins?'':e.k==='nota'?`<span class="chip c-ok">Nota ${e.n.nota}/${e.n.max}</span>`:e.k==='pend'?'<span class="chip c-wait">Enviada</span>':e.k==='inv'?'<span class="chip c-bad">Invalidada</span>':'<span class="chip c-mut">Pendiente</span>';
+    return `<li><span>${esc(a.nombre)}</span>${st}</li>`}).join('')||'<li class="meta">Sin pruebas definidas</li>';
+  let cta='';
+  if(ins)cta=`<div class="conv-progress"><div class="bar"><span style="width:${pr.total?Math.round(pr.hechas/pr.total*100):0}%"></span></div><span class="meta">${pr.hechas} de ${pr.total} pruebas hechas</span></div><button class="btn${pr.hechas<pr.total&&ab?' ok':' sec'}" data-act="pruebas" data-id="${c.id}">${pr.hechas<pr.total&&ab?'Continuar con las pruebas':'Ver mis pruebas'}</button>`;
+  else if(ab)cta=`<label class="check conv-check"><input type="checkbox" id="chk-${c.id}"><span>Declaro que cumplo los requisitos de esta convocatoria.</span></label><button class="btn ok" data-act="insc" data-id="${c.id}">Inscribirme</button>`;
+  else cta='<p class="meta">El plazo de inscripción está cerrado.</p>';
+  return `<article class="conv-card${ab?'':' closed'}">
+    <div class="conv-head"><div><h3>${esc(c.titulo)}</h3><p class="meta">${[c.area,c.proyecto].filter(Boolean).map(esc).join(' · ')||'Grupo de La Placeta'}</p></div>
+      <div class="chips">${ins?'<span class="chip c-blue">Inscrito/a</span>':''}${resChip(c.id)}<span class="chip ${ab?'c-ok':'c-mut'}">${ab?'Abierta':'Cerrada'}</span></div></div>
+    <dl class="conv-facts">
+      <div><dt>Plazas</dt><dd><span class="plazas">${c.plazas}</span>${c.adjudicadas&&c.adjudicadas<c.plazas?` <span class="meta">${c.plazas-c.adjudicadas} sin cubrir</span>`:''}</dd></div>
+      <div><dt>Plazo</dt><dd class="${urg?'c-bad':''}">${esc(cierre)}</dd></div>
+      ${rol?`<div><dt>Rol que concede</dt><dd>${esc(rol)}</dd></div>`:''}
+    </dl>
+    ${gestor(c.id)}
+    <div class="conv-cols">
+      <div><h4>Requisitos</h4><ul class="checklist">${(c.requisitos||[]).map(r=>`<li>${esc(r)}</li>`).join('')||'<li>Sin requisitos específicos</li>'}</ul></div>
+      <div><h4>Pruebas</h4><ul class="tests">${pruebas}</ul></div>
+    </div>
+    <div class="conv-cta">${cta}</div>
+  </article>`;
+}
+document.addEventListener('click',e=>{const f=e.target.closest('[data-conv-filtro]');if(f){convFiltro=f.dataset.convFiltro;render()}});
+document.addEventListener('input',e=>{if(e.target.id==='convSearch'){convQuery=e.target.value;const pos=e.target.selectionStart;render();const i=$('#convSearch');if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch{}}}});
 
 function rPruebas(c){
-  const rows=(c.ambitos||[]).map(a=>{const e=estadoAmb(c.id,a.id);let st,btn='';
-    if(e.k==='libre'){st='<span class="chip c-mut">Sin realizar</span>';btn=open_(c)?`<button class="btn" data-act="ready" data-id="${c.id}" data-amb="${a.id}">Hacer prueba</button>`:''}
-    else if(e.k==='inv'){st=`<span class="chip c-bad">Invalidada ${e.n}×</span> <span class="meta">${esc(e.i.motivo)} · cada invalidación resta puntos en la selección</span>`;btn=open_(c)?`<button class="btn" data-act="ready" data-id="${c.id}" data-amb="${a.id}">Repetir prueba</button>`:''}
-    else if(e.k==='pend')st='<span class="chip c-wait">Pendiente de corrección</span>';
-    else st=`<span class="chip c-ok">Nota ${e.n.nota}/${e.n.max}</span>`;
-    return `<div class="row"><div><b>${esc(a.nombre)}</b><div>${st}</div></div>${btn}</div>`}).join('');
-  return `<button class="btn sec" data-act="back">← Convocatorias</button><article class="card" style="margin-top:12px"><h2>${esc(c.titulo)}</h2><div class="meta">${esc(c.proyecto)} · una sola oportunidad por prueba</div>${rows}</article>`;
+  const ab=open_(c),pr=progresoPruebas(c);
+  const rows=(c.ambitos||[]).map((a,ix)=>{const e=estadoAmb(c.id,a.id);let st,btn='',cls='';
+    if(e.k==='libre'){st='<span class="chip c-mut">Sin realizar</span>';btn=ab?`<button class="btn ok" data-act="ready" data-id="${c.id}" data-amb="${a.id}">Empezar prueba</button>`:'';cls='todo'}
+    else if(e.k==='inv'){st=`<span class="chip c-bad">Invalidada ${e.n}×</span>`;btn=ab?`<button class="btn" data-act="ready" data-id="${c.id}" data-amb="${a.id}">Repetir prueba</button>`:'';cls='bad'}
+    else if(e.k==='pend'){st='<span class="chip c-wait">Enviada · pendiente de corrección</span>';cls='wait'}
+    else{st=`<span class="chip c-ok">Nota ${e.n.nota}/${e.n.max}</span>`;cls='ok'}
+    return `<li class="test-row ${cls}"><span class="test-n">${ix+1}</span><div><b>${esc(a.nombre)}</b><div>${st}</div>${e.k==='inv'?`<p class="meta">${esc(e.i.motivo||'')} · cada invalidación resta puntos en la selección</p>`:''}</div>${btn}</li>`}).join('');
+  return `<button class="btn ghost" data-act="back">← Convocatorias</button>
+  <div class="page-head" style="margin-top:8px"><div><h2>${esc(c.titulo)}</h2><p class="meta">${esc(c.proyecto||'')} · una sola oportunidad por prueba</p></div></div>
+  <section class="block"><div class="conv-progress big-progress"><div class="bar"><span style="width:${pr.total?Math.round(pr.hechas/pr.total*100):0}%"></span></div><span class="meta">${pr.hechas} de ${pr.total} pruebas hechas</span></div>
+    <div class="notice warn-soft" style="margin:14px 0"><div><b>Antes de empezar</b><p>Cada prueba se hace de una vez. Salir de la pantalla, cambiar de pestaña o copiar texto puede invalidarla. Busca un sitio tranquilo y con conexión estable.</p></div></div>
+    <ol class="test-list">${rows}</ol></section>`;
 }
 
 function rExp(){
