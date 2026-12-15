@@ -216,6 +216,17 @@ test('a Bank that does not answer in time gives bank_timeout, not a Vercel crash
   assert.deepEqual(res.body, { error: 'bank_timeout' });
 });
 
+test('a Bank error written as free text is shown as the message', async () => {
+  const res = await bankAnswer(() => Response.json({ error: 'Falta el DIP del trabajador' }, { status: 400 }));
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.body, { error: 'bank_error', status: 400, mensaje: 'Falta el DIP del trabajador' });
+});
+
+test('a plain-text Bank error is shown as the message', async () => {
+  const res = await bankAnswer(() => new Response('periodo inválido', { status: 400 }));
+  assert.deepEqual(res.body, { error: 'bank_error', status: 400, mensaje: 'periodo inválido' });
+});
+
 test('a successful answer that is not JSON is reported as an invalid Bank response', async () => {
   const res = await bankAnswer(() => new Response('OK', { status: 200 }));
   assert.equal(res.statusCode, 502);

@@ -141,8 +141,13 @@ export default async function handler(req, res) {
     return res.status(response.status).json(body);
   }
   // Error del Banco: siempre JSON, con su código y su mensaje si los da.
-  const code = typeof body?.error === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(body.error) ? body.error : 'bank_error';
-  const message = [body?.mensaje, body?.message, body?.detail].find(v => typeof v === 'string' && v.trim());
+  const isCode = typeof body?.error === 'string' && /^[a-z0-9_.-]{1,64}$/i.test(body.error);
+  const code = isCode ? body.error : 'bank_error';
+  // Si el Banco explica el error en texto libre (p. ej. {"error":"Falta el DIP"}), ese texto es el mensaje.
+  const freeText = !isCode && typeof body?.error === 'string' ? body.error : '';
+  const listed = Array.isArray(body?.errors) ? body.errors.map(e => (typeof e === 'string' ? e : e?.message)).filter(Boolean).join('; ') : '';
+  const message = [body?.mensaje, body?.message, body?.detail, freeText, listed, !body && text && text.length < 300 && !/</.test(text) ? text : '']
+    .find(v => typeof v === 'string' && v.trim());
   console.error('[Nexe payroll] BANK_UPSTREAM_REJECTED', response.status, code);
   return res.status(response.status).json({
     error: code,

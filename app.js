@@ -553,7 +553,8 @@ function renderPayrollData(){
   if(!state)return;
   if(payrollCache.error){
     const code=payrollErrorCode(payrollCache.error);
-    state.innerHTML=`<div class="notice bad" role="alert"><div><b>No se pudieron cargar las nóminas de ${esc(payrollMonthLabel(payrollCache.period))}</b><p>${esc(payrollError(payrollCache.error))}</p>${code?`<p class="meta">Detalle técnico: ${esc(code)}</p>`:''}</div><button class="btn sec" type="button" data-act="payroll-refresh">Reintentar</button></div>`;
+    const bankSays=payrollCache.error?.mensaje;
+    state.innerHTML=`<div class="notice bad" role="alert"><div><b>El Banco no ha devuelto las nóminas de ${esc(payrollMonthLabel(payrollCache.period))}</b>${bankSays?`<p>El Banco dice: «${esc(bankSays)}»</p>`:`<p>${esc(payrollError(payrollCache.error))}</p>`}${code?`<p class="meta">Detalle técnico: ${esc(code)}</p>`:''}</div><button class="btn sec" type="button" data-act="payroll-refresh">Reintentar</button></div>`;
     return;
   }
   const data=payrollCache.data;

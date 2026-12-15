@@ -596,3 +596,9 @@ th.num{text-align:right}
 /* Títulos de tarjeta en texto; Baruta queda para los títulos de página */
 .card h2,#gestor h2{font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-weight:800;font-size:19px;letter-spacing:-.02em}
 .page-head h2{font-family:"Baruta","Plus Jakarta Sans",system-ui,sans-serif;font-weight:900}
+/* Avisos de error sobrios: superficie normal con borde de color a la izquierda */
+.notice.bad,.notice.warn-soft{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--red);box-shadow:var(--shadow)}
+.notice.warn-soft{border-left-color:var(--coin);box-shadow:none;background:var(--surface-2)}
+.notice.bad b{color:var(--ink)}
+.notice.warn-soft b{color:var(--ink)}
+.notice p{color:var(--ink-soft)}
